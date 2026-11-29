@@ -163,7 +163,7 @@ func promptFingerprint(prompt string) string {
 // (those containing "D"), joined and stripped of the leading "D " marker.
 func extractPin(out string) string {
 	var b strings.Builder
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if strings.Contains(line, "D") {
 			b.WriteString(line)
 		}

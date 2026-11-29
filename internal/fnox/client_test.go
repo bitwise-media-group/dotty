@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -55,10 +56,8 @@ func (r *fakeRunner) OutputStdin(_ context.Context, stdin []byte, name string, a
 }
 
 func (r *fakeRunner) LookPath(name string) (string, error) {
-	for _, m := range r.missing {
-		if m == name {
-			return "", errors.New(name + " not found in PATH")
-		}
+	if slices.Contains(r.missing, name) {
+		return "", errors.New(name + " not found in PATH")
 	}
 	return "/fake/" + name, nil
 }

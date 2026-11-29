@@ -57,16 +57,16 @@ func Refs(value string) (refs []Reference, whole bool, err error) {
 			break
 		}
 		after := rest[open+2:]
-		end := strings.Index(after, "}}")
-		if end < 0 {
+		before, after0, ok := strings.Cut(after, "}}")
+		if !ok {
 			return nil, false, fmt.Errorf("unterminated reference %q", rest[open:])
 		}
-		ref, err := ParseRef(after[:end])
+		ref, err := ParseRef(before)
 		if err != nil {
 			return nil, false, err
 		}
 		refs = append(refs, ref)
-		rest = after[end+2:]
+		rest = after0
 	}
 	if len(refs) != 1 {
 		return refs, false, nil

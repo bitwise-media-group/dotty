@@ -6,6 +6,7 @@ package signingkey
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -67,7 +68,7 @@ func RewriteSignArgs(
 				args[fileIdx])
 		}
 		out := make([]string, 0, len(args))
-		for i := 0; i < len(args); i++ {
+		for i := range args {
 			switch {
 			case i == fileIdx:
 				out = append(out, ref.PrivPath)
@@ -119,17 +120,12 @@ func isSKPublicKey(line string) bool {
 }
 
 func firstLine(s string) string {
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		return s[:i]
+	if before, _, ok := strings.Cut(s, "\n"); ok {
+		return before
 	}
 	return s
 }
 
 func hasFlag(args []string, flag string) bool {
-	for _, a := range args {
-		if a == flag {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(args, flag)
 }

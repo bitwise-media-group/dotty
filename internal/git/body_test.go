@@ -100,14 +100,14 @@ func TestResolveProposeScope(t *testing.T) {
 func TestFormatStatusAlignment(t *testing.T) {
 	s := Stack{ID: "abc", Layers: nil}
 	rows := []LayerStatus{
-		{Layer: Layer{Branch: "feat/a", TitleHint: "feat: short"}, Index: 0, Relation: RelFF},
+		{Branch: "feat/a", TitleHint: "feat: short", Index: 0, Relation: RelFF},
 		{
-			Layer:    Layer{Branch: "feat/use-xdg-for-agents", TitleHint: "feat: long branch", PR: 12},
+			Branch: "feat/use-xdg-for-agents", TitleHint: "feat: long branch", PR: 12,
 			Index:    1,
 			Relation: RelFF,
 			Current:  true,
 		},
-		{Layer: Layer{Branch: "feat/b", TitleHint: "feat: mid"}, Index: 2, Relation: RelDiverged},
+		{Branch: "feat/b", TitleHint: "feat: mid", Index: 2, Relation: RelDiverged},
 	}
 	var buf strings.Builder
 	FormatStatus(&buf, s, Trunk{Remote: "upstream", Branch: "main"}, rows)

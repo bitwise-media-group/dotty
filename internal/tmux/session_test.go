@@ -148,7 +148,7 @@ func TestNewSessionEditorArgs(t *testing.T) {
 // TestNewSessionFails surfaces a failed new-session as an error instead of
 // continuing the layout against a session that does not exist.
 func TestNewSessionFails(t *testing.T) {
-	f := &fakeSessionRunner{fakeRunner: fakeRunner{err: errors.New("server exited")}}
+	f := &fakeSessionRunner{err: errors.New("server exited")}
 	err := NewSession(context.Background(), f, "dotty", "/repo", "nvim")
 	if err == nil || !strings.Contains(err.Error(), "create session dotty") {
 		t.Errorf("NewSession error = %v, want create session failure", err)

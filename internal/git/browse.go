@@ -39,8 +39,8 @@ func HTTPBrowseURL(remote string) (string, error) {
 	remote = strings.TrimSuffix(remote, ".git")
 
 	// git@host:owner/repo
-	if strings.HasPrefix(remote, "git@") {
-		rest := strings.TrimPrefix(remote, "git@")
+	if after, ok := strings.CutPrefix(remote, "git@"); ok {
+		rest := after
 		host, path, ok := strings.Cut(rest, ":")
 		if !ok || path == "" {
 			return "", fmt.Errorf("unrecognized SSH remote URL %q", remote)

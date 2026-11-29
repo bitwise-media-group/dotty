@@ -41,7 +41,7 @@ func Trust(path, principal string, refs []KeyRef) (Trusted, error) {
 	}
 
 	present := map[string]bool{}
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		if p, id, ok := parseAllowedSigner(line); ok {
 			present[p+"\x00"+id] = true
 		}

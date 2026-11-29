@@ -44,7 +44,7 @@ func ListSerials(ctx context.Context, r Runner) ([]string, error) {
 		return nil, fmt.Errorf("list YubiKeys: %w", err)
 	}
 	var serials []string
-	for _, line := range strings.Split(string(out), "\n") {
+	for line := range strings.SplitSeq(string(out), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
@@ -68,7 +68,7 @@ func ListFIDODevices(ctx context.Context, r Runner) ([]FIDODevice, error) {
 		return nil, fmt.Errorf("list FIDO2 devices: %w", err)
 	}
 	var devices []FIDODevice
-	for _, line := range strings.Split(string(out), "\n") {
+	for line := range strings.SplitSeq(string(out), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue

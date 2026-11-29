@@ -153,8 +153,7 @@ func (r *ExecRunner) runInteractive(
 		cmd.Env = env
 	}
 	if err := cmd.Run(); err != nil {
-		var ee *exec.ExitError
-		if errors.As(err, &ee) {
+		if ee, ok := errors.AsType[*exec.ExitError](err); ok {
 			return &ExitError{Code: ee.ExitCode(), Err: fmt.Errorf("run %s: %w", name, err)}
 		}
 		return fmt.Errorf("run %s: %w", name, err)
@@ -176,8 +175,7 @@ func (r *ExecRunner) RunAssuan(ctx context.Context, stdin, name string, args ...
 	cmd.Stdout = &stdout
 	cmd.Stderr = io.Discard
 	if err := cmd.Run(); err != nil {
-		var ee *exec.ExitError
-		if errors.As(err, &ee) {
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			return stdout.String(), nil // a cancel still leaves parseable stdout
 		}
 		return "", fmt.Errorf("run %s: %w", name, err)

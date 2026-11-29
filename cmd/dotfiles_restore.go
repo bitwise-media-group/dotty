@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -97,9 +98,9 @@ func pickBackupSet(ios cli.IOStreams, root string) (string, error) {
 		return "", fmt.Errorf("no backup sets under %s", root)
 	}
 	options := make([]tui.Option, 0, len(entries))
-	for i := len(entries) - 1; i >= 0; i-- { // lexicographic timestamps: newest last
-		if entries[i].IsDir() {
-			options = append(options, tui.Option{Label: entries[i].Name(), Value: entries[i].Name()})
+	for _, entrie := range slices.Backward(entries) { // lexicographic timestamps: newest last
+		if entrie.IsDir() {
+			options = append(options, tui.Option{Label: entrie.Name(), Value: entrie.Name()})
 		}
 	}
 	if len(options) == 0 {

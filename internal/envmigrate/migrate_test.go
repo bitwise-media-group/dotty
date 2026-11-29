@@ -66,10 +66,8 @@ type fakeFnox struct {
 }
 
 func (f *fakeFnox) Set(_ context.Context, t fnox.Target, provider, key string, value []byte) error {
-	for _, k := range f.failKeys {
-		if k == key {
-			return errors.New("fake set failure for " + key)
-		}
+	if slices.Contains(f.failKeys, key) {
+		return errors.New("fake set failure for " + key)
 	}
 	f.writes = append(f.writes, write{target: t, provider: provider, key: key, value: string(value)})
 	return nil
