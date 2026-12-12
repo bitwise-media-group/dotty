@@ -16,6 +16,16 @@ export DOTTY_WORKTREES="{{.Worktrees}}"
 # outside both Rex and tmux; inside either, the one you are in wins.
 export DOTTY_MULTIPLEXER="{{.Multiplexer}}"
 {{- end }}
+{{- if .HasRex }}
+
+# The Rex app serves ~/Library/Application Support/rex/server.sock, but with
+# XDG_RUNTIME_DIR set (.zshenv) the rex CLI looks under it instead and starts
+# an empty server of its own. Point it at the app's server; Rex sets
+# REX_SERVER itself in its own terminals, so that value wins there.
+if [[ $OSTYPE == darwin* ]]; then
+  export REX_SERVER="${REX_SERVER:-unix://${HOME}/Library/Application%20Support/rex/server.sock}"
+fi
+{{- end }}
 {{- if .HasNvim }}
 export EDITOR=nvim
 {{- end }}

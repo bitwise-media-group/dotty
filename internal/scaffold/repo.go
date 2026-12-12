@@ -147,12 +147,19 @@ func RenderRepository(ctx context.Context, ios cli.IOStreams, r mise.Runner,
 	if err != nil {
 		return nil, err
 	}
+	promoted, err := PruneShared(repo)
+	if err != nil {
+		return nil, err
+	}
 	if err := SaveAnswers(repoProfileDir, answers); err != nil {
 		return nil, err
 	}
 	tui.Successf(ios, "Rendered %d files into %s (profile %s inside it)", len(ops), repo, answers.ProfileName)
 	if len(pruned) > 0 {
 		tui.Infof(ios, "Pruned %d obsolete profile renders: %s", len(pruned), strings.Join(pruned, ", "))
+	}
+	if len(promoted) > 0 {
+		tui.Infof(ios, "Moved %s from the shared tree into the profile", strings.Join(promoted, ", "))
 	}
 
 	return pruned, composeProfilePackages(ctx, ios, r, repoProfileDir, answers, home)

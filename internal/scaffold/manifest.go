@@ -77,6 +77,10 @@ var perProfile = map[string]bool{
 	// Per profile because it is a per-machine-class choice: a profile that
 	// declines it must not inherit another profile's file from the shared tree.
 	"template/home/.hushlogin": true,
+	// Per profile because Rex's ssh guard include must be an absolute path:
+	// rex terminfo setup reads ~/.ssh/config itself and expands neither ~
+	// nor relative paths.
+	"template/home/.ssh/config": true,
 }
 
 // keepExisting lists the embedded files rendered once and then owned by the

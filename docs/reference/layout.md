@@ -27,12 +27,12 @@ dotfiles/
 │   │   ├── env.zsh           # profile-varying files (also
 │   │   │                     #   security-keys.gitconfig, worktrees.gitconfig,
 │   │   │                     #   profile.gitconfig — the last one is yours)
-│   │   └── home/             # profile-varying $HOME entries
+│   │   └── home/             # profile-varying $HOME entries (such as
+│   │                         #   .ssh/config, when security keys are enabled)
 │   └── work/
 └── home/                     # everything below maps into $HOME
-    ├── .config/
-    │   └── zsh/  git/  ghostty/  tmux/  nvim/  …
-    └── .ssh/config           # when security keys are enabled
+    └── .config/
+        └── zsh/  git/  ghostty/  tmux/  nvim/  …
 ```
 
 [`dotty dotfiles link`](../cli/dotty_dotfiles_link.md) symlinks the `home` tree

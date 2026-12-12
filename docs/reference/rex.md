@@ -31,14 +31,19 @@ themes under `~/.config/rex/themes/`, and links the compiled `xterm-rex`
 terminfo entry into `~/.terminfo`. `~/.config/rex` stays a real directory,
 because Rex writes runtime files (its ssh guard) beside `init.lua`. With
 [security keys](../getting-started/signing.md) on, dotty owns `~/.ssh/config`,
-so it includes Rex's guard (`~/.config/rex/ssh_config`) at the top itself.
-Profiles from before the question keep Ghostty.
+so it includes Rex's guard (`~/.config/rex/ssh_config`) at the top itself. The
+include names the guard by absolute path, since `rex terminfo setup` finds it by
+reading the file and expands neither `~` nor relative paths, so the ssh config
+renders per profile. Profiles from before the question keep Ghostty.
 
 With Rex selected, `env.zsh` exports `DOTTY_MULTIPLEXER=rex`, so
 [`dotty session new`](../cli/dotty_session_new.md) builds Rex sessions even when
-run from another terminal. Only Ghostty, when also selected, keeps the
-[default-terminal](macos-defaults.md#default-terminal) handlers; a Rex-only
-profile points them at Rex.
+run from another terminal. It also defaults `REX_SERVER` to the app's socket
+(`~/Library/Application Support/rex/server.sock`): with `XDG_RUNTIME_DIR` set,
+`rex` would otherwise look under it and start an empty server of its own. Rex
+sets `REX_SERVER` in its own terminals, and that value wins. Only Ghostty, when
+also selected, keeps the [default-terminal](macos-defaults.md#default-terminal)
+handlers; a Rex-only profile points them at Rex.
 
 After `init`, check and apply the config, then finish the setup:
 
@@ -180,8 +185,9 @@ Claude Code, OpenCode, Pi and Neovim carry their own cyberdream themes.
 - `shadowing_defaults` in `init.lua` starts empty: `rex keymap` can't show the
   app's built-in shortcuts, so add any ++ctrl++/++alt++ chord you find taking a
   key from a terminal program.
-- Rex places its server socket under `$XDG_RUNTIME_DIR/rex`, which dotty's
-  `.zshenv` sets. A Rex app started without it uses another socket, and `rex`
-  run outside Rex then sees an empty server; quit Rex fully and reopen it.
+- A Rex app launched from a shell with `XDG_RUNTIME_DIR` set (`open -a Rex`)
+  starts its server under that directory instead of the default socket, and
+  `rex` outside Rex then sees an empty server. Quit Rex fully and reopen it from
+  the Dock or Finder.
 - tmux still runs inside a Rex terminal, but its ++ctrl+a++ prefix is shadowed
   by Rex's until you unbind Rex's.

@@ -206,6 +206,29 @@ var prunedRoots = []string{"home", MiseFragmentsDir}
 // security-keys.gitconfig, with user overrides moving to profile.gitconfig.
 var retiredRenders = []string{"git.gitconfig"}
 
+// promotedRenders are repository-relative files an older dotty rendered into
+// the shared tree and the current template renders per profile. Left in
+// place, the shared copy would still be linked by the home-tree pass and go
+// stale in the repository, so rendering removes it.
+var promotedRenders = []string{"home/.ssh/config"}
+
+// PruneShared removes the promoted renders from the shared repository and
+// returns the paths it removed, relative to the repository.
+func PruneShared(repo string) ([]string, error) {
+	var pruned []string
+	for _, rel := range promotedRenders {
+		err := os.Remove(filepath.Join(repo, rel))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return pruned, fmt.Errorf("prune %s: %w", rel, err)
+		}
+		pruned = append(pruned, rel)
+	}
+	return pruned, nil
+}
+
 // PrunePerProfile removes the retired renders and the entries under the
 // profile's rendered trees — the home/ tree and the mise fragments — that ops
 // no longer render: orphans left behind when a template file relocates

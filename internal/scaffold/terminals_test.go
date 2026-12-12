@@ -5,6 +5,7 @@ package scaffold
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -93,12 +94,18 @@ func TestRenderTerminals(t *testing.T) {
 			} else if !bytes.Contains(env, []byte(export)) {
 				t.Errorf("env.zsh missing %s:\n%s", export, env)
 			}
+			if got := bytes.Contains(env, []byte(`export REX_SERVER="${REX_SERVER:-unix://`)); got != tc.rex {
+				t.Errorf("env.zsh defaults REX_SERVER = %v, want %v:\n%s", got, tc.rex, env)
+			}
 
-			ssh, err := os.ReadFile(filepath.Join(repo, "home/.ssh/config"))
+			if exists(repo, "home/.ssh/config") {
+				t.Error("ssh config rendered into the shared tree, want the profile")
+			}
+			ssh, err := os.ReadFile(filepath.Join(profileDir, "home/.ssh/config"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			const guard = "Include ~/.config/rex/ssh_config\n"
+			const guard = `Include "/home/x/.config/rex/ssh_config"` + "\n"
 			if got := bytes.Contains(ssh, []byte(guard)); got != tc.rex {
 				t.Errorf("ssh config includes the rex guard = %v, want %v:\n%s", got, tc.rex, ssh)
 			}
@@ -231,5 +238,31 @@ func TestRexThemesMatchGhostty(t *testing.T) {
 		if !slices.Contains(names, e.Name()) {
 			t.Errorf("rex theme %s has no ghostty counterpart", e.Name())
 		}
+	}
+}
+
+// TestPruneShared removes a shared-tree render the template now renders per
+// profile, and is a no-op once it is gone.
+func TestPruneShared(t *testing.T) {
+	repo := t.TempDir()
+	stale := filepath.Join(repo, "home", ".ssh", "config")
+	if err := os.MkdirAll(filepath.Dir(stale), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stale, []byte("Include ~/.ssh/config.d/*.conf\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pruned, err := PruneShared(repo)
+	if err != nil {
+		t.Fatalf("PruneShared: %v", err)
+	}
+	if !slices.Equal(pruned, []string{"home/.ssh/config"}) {
+		t.Errorf("pruned = %q, want [home/.ssh/config]", pruned)
+	}
+	if _, err := os.Lstat(stale); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("stale shared ssh config still present: %v", err)
+	}
+	if pruned, err := PruneShared(repo); err != nil || len(pruned) != 0 {
+		t.Errorf("second PruneShared = %q, %v; want nothing pruned", pruned, err)
 	}
 }

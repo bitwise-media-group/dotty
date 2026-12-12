@@ -110,7 +110,9 @@ With security keys enabled, `~/.ssh/config` contains a
 `Match host * exec "dotty signing-key link"` rule — every connection first
 refreshes the stable `~/.ssh/id_sk_current` symlink to the active profile's
 allowed key — plus `IdentitiesOnly yes` and `IdentityAgent none` (no ssh-agent;
-the key never leaves the YubiKey, and PIN prompts go through pinentry-mac).
+the key never leaves the YubiKey, and PIN prompts go through pinentry-mac). The
+file renders per profile, because with [Rex](rex.md) selected it starts by
+including Rex's ssh guard by absolute path.
 
 ## Themed addons
 
