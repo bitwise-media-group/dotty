@@ -35,7 +35,7 @@ dotty profile new [flags]
       --agents strings                 coding agents: claude-code,codex,opencode,antigravity,grok,openclaude,pi
       --allowed-serials strings        restrict the profile to these security-key serials
       --description string             short description of the profile
-      --dock-apps strings              optional apps the dock defaults group pins: ghostty,claude-code,codex (empty for none)
+      --dock-apps strings              optional apps the dock defaults group pins: ghostty,rex,claude-code,codex (empty for none)
       --git-email string               git identity email for the private git config
       --git-name string                git identity name for the private git config
       --harden[=true|false]            confine the coding agents: sandbox, credential-read denies, ask-first permissions
@@ -52,6 +52,7 @@ dotty profile new [flags]
       --repo string                    dotfiles repository path (default <repos-dir>/dotfiles)
       --repos-dir string               directory your repositories live in (default ~/Repos)
       --security-keys[=true|false]     this machine class signs with hardware security keys
+      --terminals strings              terminal emulators: ghostty,rex (default ghostty; empty for none)
       --worktrees string               agent worktree location: an absolute path for one shared root (default ~/.local/share/dotty/worktrees) or a directory name inside each repo
       --yes[=true|false]               skip the confirmation summary and reuse stored answers; only unanswered questions are asked
 ```

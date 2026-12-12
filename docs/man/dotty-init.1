@@ -12,8 +12,9 @@ dotty-init - Scaffold a new dotfiles repository and set up this machine.
 .SH DESCRIPTION
 Create a dotfiles repository from the template embedded in dotty, driven by
 a short wizard: where repositories live, which optional tools and coding
-agents to include, and whether to seed the packages from what is installed.
-ghostty, oh-my-posh, vivid, zsh, and git config are always included.
+agents to include, which terminals (ghostty, rex) to install, and whether to
+seed the packages from what is installed. oh-my-posh, vivid, zsh, and git
+config are always included.
 
 .PP
 Nothing is written until a summary is confirmed. init then renders the
@@ -63,7 +64,7 @@ clone the same way — run init from inside it, or point --repo at it.
 
 .PP
 \fB--dock-apps\fP=[]
-	optional apps the dock defaults group pins: ghostty,claude-code,codex (empty for none)
+	optional apps the dock defaults group pins: ghostty,rex,claude-code,codex (empty for none)
 
 .PP
 \fB--git-email\fP=""
@@ -130,6 +131,10 @@ clone the same way — run init from inside it, or point --repo at it.
 	this machine class signs with hardware security keys
 
 .PP
+\fB--terminals\fP=[]
+	terminal emulators: ghostty,rex (default ghostty; empty for none)
+
+.PP
 \fB--worktrees\fP=""
 	agent worktree location: an absolute path for one shared root (default ~/.local/share/dotty/worktrees) or a directory name inside each repo
 
@@ -146,7 +151,7 @@ clone the same way — run init from inside it, or point --repo at it.
 .SH EXAMPLE
 .EX
   dotty init
-  dotty init --repo ~/Repos/dotfiles --addons=tmux,lsd --agents=claude-code --yes
+  dotty init --repo ~/Repos/dotfiles --terminals=ghostty,rex --addons=tmux,lsd --agents=claude-code --yes
 .EE
 
 

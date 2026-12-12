@@ -153,6 +153,9 @@ Each window's status also renders an `@agent_status` token:
 | `waiting`   | peach dot ●             | The agent finished its turn and is waiting for you |
 | _(clear)_   | —                       | The agent is working, or idle                      |
 
+In [Rex](rex.md#agent-status), the same hooks do nothing except Codex's, which
+reports through Rex's program-status protocol instead.
+
 The token is set by the internal `dotty tmux set-status` command, which every
 scaffolded agent calls from its lifecycle hooks (Claude Code and Codex hooks,
 Grok's `hooks/tmux-status.json`, OpenCode's `plugin/agent-tmux-status.js`, Pi's
@@ -209,9 +212,12 @@ set it `off` in your own config to start hidden. Without `dotty` on `PATH`,
 
 [`dotty tmux new`](../cli/dotty_tmux_new.md) fuzzy-picks a repository and
 creates (or re-attaches to) a development session for it, with one window per
-installed coding agent. The scaffolded zsh config aliases it to `sts`. Agent
-worktree sessions created by [`dotty git worktree add`](../guides/worktrees.md)
-appear grouped under their parent repo in the Neovim session picker;
+installed coding agent. The scaffolded zsh config aliases `sts` to
+[`dotty session new`](../cli/dotty_session_new.md), which builds the same
+session in whichever multiplexer you are in — tmux, or [Rex](rex.md) — and
+otherwise in the profile's default (`$DOTTY_MULTIPLEXER`). Agent worktree
+sessions created by [`dotty git worktree add`](../guides/worktrees.md) appear
+grouped under their parent repo in the Neovim session picker;
 [`dotty git worktree remove`](../cli/dotty_git_worktree_remove.md) kills a
 worktree's session along with the worktree (but never the session it runs in).
 New sessions get the [session sidebar](#the-session-sidebar) as soon as you

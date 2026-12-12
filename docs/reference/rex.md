@@ -1,0 +1,187 @@
+<!--
+  Copyright 2026 Bitwise Media Group Ltd
+  SPDX-License-Identifier: MIT
+-->
+
+<!-- Source of truth: internal/scaffold/template/home/.config/rex/init.lua,
+     internal/rex, and cmd/{session_new,rex_setup,tmux_setstatus}.go — update
+     this page when those change. -->
+
+# Rex
+
+[Rex](https://www.superlogical.com/rex/) is a terminal built on libghostty with
+a persistent multiplexer of its own: sessions, tabs (Rex calls them windows) and
+split panes (blocks) live on a Rex server and survive the app closing. dotty
+offers it as a terminal beside or instead of Ghostty, and as an alternative to
+the tmux add-on.
+
+## Install
+
+Pick it in the wizard's "Which terminals do you want?" question, or pass
+`--terminals`:
+
+```sh
+dotty init --terminals=rex          # Rex instead of Ghostty
+dotty init --terminals=ghostty,rex  # both
+```
+
+The `terminal:rex` component installs the `rex-app` cask (which links the `rex`
+CLI into Homebrew's bin), renders `~/.config/rex/init.lua` and the cyberdream
+themes under `~/.config/rex/themes/`, and links the compiled `xterm-rex`
+terminfo entry into `~/.terminfo`. `~/.config/rex` stays a real directory,
+because Rex writes runtime files (its ssh guard) beside `init.lua`. With
+[security keys](../getting-started/signing.md) on, dotty owns `~/.ssh/config`,
+so it includes Rex's guard (`~/.config/rex/ssh_config`) at the top itself.
+Profiles from before the question keep Ghostty.
+
+With Rex selected, `env.zsh` exports `DOTTY_MULTIPLEXER=rex`, so
+[`dotty session new`](../cli/dotty_session_new.md) builds Rex sessions even when
+run from another terminal. Only Ghostty, when also selected, keeps the
+[default-terminal](macos-defaults.md#default-terminal) handlers; a Rex-only
+profile points them at Rex.
+
+After `init`, check and apply the config, then finish the setup:
+
+```sh
+rex config check
+rex config reload
+rex keymap          # the merged keymap, with each binding's source line
+dotty rex setup     # terminfo + ssh guard, then the theme (needs Remote Control)
+```
+
+Rex terminals claim `TERM=xterm-rex` only once both the terminfo entry and the
+ssh guard are in place; until then they report `xterm-256color`. The guard keeps
+ssh sending `xterm-256color` to hosts without the entry.
+
+Don't run `rex skill setup`: it rewrites `~/.claude/settings.json`, which dotty
+renders and links per profile.
+
+## Keys
+
+The prefix is ++ctrl+a++, as in the [tmux add-on](tmux.md). Rex has no prefix
+setting: every binding below is a key sequence (`ctrl+a>c`) in `init.lua`.
+Pressing ++ctrl+a++ twice sends a real ++ctrl+a++ to the terminal.
+
+| Keys after ++ctrl+a++         | Action                                    |
+| ----------------------------- | ----------------------------------------- |
+| ++bar++                       | Split right                               |
+| ++minus++                     | Split down                                |
+| ++c++                         | New tab                                   |
+| ++ctrl+p++ / ++ctrl+n++       | Previous / next tab                       |
+| ++h++ / ++j++ / ++k++ / ++l++ | Resize the pane by 5                      |
+| ++m++                         | Toggle pane zoom                          |
+| ++r++                         | Repeat mode (below)                       |
+| ++s++                         | Toggle Rex's session sidebar              |
+| ++backspace++ or ++f++        | Close the session                         |
+| ++shift+enter++ _(root)_      | Sends ++ctrl+j++, the agents' newline key |
+
+tmux's `bind -r` lets a key repeat without the prefix. Rex has no repeat timer,
+so ++ctrl+a++ ++r++ enters a `repeat` mode instead: ++h++/++j++/++k++/++l++
+resize and ++m++ zooms as often as you press them, and ++enter++ or ++esc++
+leaves.
+
+++ctrl+h++/++ctrl+j++/++ctrl+k++/++ctrl+l++ _(root)_ move between Rex panes. In
+a terminal running Neovim the key goes to Neovim instead, whose
+[vim-tmux-navigator](neovim.md) config moves between splits and runs
+`rex focus <direction>` at an edge, so one set of motions crosses both.
+
+Rex's own client defaults with ++ctrl++ or ++alt++ chords can shadow keys that
+shells, Neovim and the agents read. `init.lua` keeps a `shadowing_defaults` list
+that it unbinds; add any `rex keymap` shows with a client source. The ++cmd++
+macOS defaults stay.
+
+## Coding agents
+
+++ctrl+a++ then ++shift++ plus a letter opens an agent in a new tab at the
+focused pane's directory, the same letters as tmux. ++ctrl+a++ then
+++alt+shift++ plus the letter opens it with its OS sandbox off; permission
+prompts still apply (see [Agent sandboxing](agent-sandboxing.md)).
+
+| Letter | Agent       | Without the sandbox                                 |
+| ------ | ----------- | --------------------------------------------------- |
+| ++a++  | OpenClaude  | —                                                   |
+| ++c++  | Claude Code | `claude --settings '{"sandbox":{"enabled":false}}'` |
+| ++g++  | Grok        | `grok --sandbox off`                                |
+| ++o++  | OpenCode    | —                                                   |
+| ++p++  | Pi          | `pi --no-sandbox`                                   |
+| ++x++  | Codex       | `codex --sandbox danger-full-access`                |
+
+Each is a custom action (`dotty_agent_claude`, `dotty_agent_claude_unsandboxed`,
+…), so it also shows in the command palette and runs with `rex do`. An agent
+that isn't installed leaves a "not found in PATH" message in its tab. The tab
+starts in the directory the focused shell last reported, else the directory of
+the focused pane's foreground program. Rex consumes the whole chord itself, so
+tmux's extended-keys caveat for ++alt+shift++ does not apply.
+
+## Sessions
+
+[`dotty session new`](../cli/dotty_session_new.md) (aliased to `sts`) picks a
+repository and builds its dev session in Rex when run inside a Rex terminal:
+
+- a first tab with the editor over a 10% shell split,
+- a `zsh` tab,
+- one tab per installed agent: claude, codex, grok, opencode, pi.
+
+Every tab label carries the repository (`claude · dotty`), since Rex's tab bar,
+session picker and notifications span sessions. Labels carry no glyph: Rex draws
+each program's own icon beside the label, and an agent's terminal title does not
+replace it. Running it again for the same repository switches to the existing
+session instead of building another; the switch is a client action, so it needs
+Remote Control on.
+
+The backend is whichever multiplexer you are in (tmux, even inside a Rex
+terminal, else Rex), then `$DOTTY_MULTIPLEXER`, then tmux.
+[`dotty tmux new`](../cli/dotty_tmux_new.md) always uses tmux.
+
+## Agent status
+
+Rex shows
+[program status](https://www.superlogical.com/rex/docs/build/program-status)
+(OSC 7501) reports as tab badges, session-picker indicators, notifications and a
+Dock badge. Claude Code, Grok and Pi send these reports themselves, so their
+dotty hooks — which drive the tmux status bar — do nothing in Rex rather than
+doubling the badge.
+
+Codex sends none, so its hooks pass `--app codex`, and in Rex
+`dotty tmux set-status` writes the report for it:
+
+| `set-status` | OSC 7501                                  | Shown as          |
+| ------------ | ----------------------------------------- | ----------------- |
+| `waiting`    | `state=done:app=codex`                    | Turn finished     |
+| `attention`  | `state=blocked:kind=permission:app=codex` | Needs an approval |
+| `clear`      | `state=clear:app=codex`                   | —                 |
+
+Inside tmux, `--app` is ignored and the tmux indicator works as before.
+
+## Theme
+
+Rex keeps its theme in the app, not in `init.lua`.
+[`dotty rex setup`](../cli/dotty_rex_setup.md) first runs `rex terminfo setup`,
+then drives the running app:
+
+1. Imports `cyberdream-light` and `cyberdream` from `~/.config/rex/themes`
+   (copies of the Ghostty palettes; a test keeps them identical). Rex makes each
+   the light or dark palette to match its appearance, and importing a theme it
+   already has reuses it.
+2. Sets the colour scheme to follow the system appearance, and the interface
+   tint on.
+3. Reloads the config.
+
+It is safe to rerun. With Remote Control off, or no Rex app running, it prints
+these steps to do by hand and exits 0.
+
+Codex and Grok use the terminal's ANSI palette, so they follow Rex's theme.
+Claude Code, OpenCode, Pi and Neovim carry their own cyberdream themes.
+
+## Known gaps
+
+- The Neovim session picker and `dotty git worktree remove`'s session cleanup
+  are still tmux-only.
+- `shadowing_defaults` in `init.lua` starts empty: `rex keymap` can't show the
+  app's built-in shortcuts, so add any ++ctrl++/++alt++ chord you find taking a
+  key from a terminal program.
+- Rex places its server socket under `$XDG_RUNTIME_DIR/rex`, which dotty's
+  `.zshenv` sets. A Rex app started without it uses another socket, and `rex`
+  run outside Rex then sees an empty server; quit Rex fully and reopen it.
+- tmux still runs inside a Rex terminal, but its ++ctrl+a++ prefix is shadowed
+  by Rex's until you unbind Rex's.

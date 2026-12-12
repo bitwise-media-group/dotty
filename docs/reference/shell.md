@@ -48,25 +48,26 @@ generates `LS_COLORS` from the cyberdream theme.
 
 Aliases:
 
-| Alias                         | Expands to                                       |
-| ----------------------------- | ------------------------------------------------ |
-| `ls`, `ll`, `la`, `lla`, `lt` | `lsd` variants (list, long, all, long+all, tree) |
-| `sts`                         | `dotty tmux new` — start/attach a repo session   |
-| `lts`                         | `tmux list-session`                              |
-| `kts`                         | `tmux kill-server`                               |
-| `vim`, `vi`                   | `nvim` (when installed)                          |
-| `y`                           | yazi file manager that `cd`s to where you quit   |
+| Alias                         | Expands to                                        |
+| ----------------------------- | ------------------------------------------------- |
+| `ls`, `ll`, `la`, `lla`, `lt` | `lsd` variants (list, long, all, long+all, tree)  |
+| `sts`                         | `dotty session new` — start/attach a repo session |
+| `lts`                         | `tmux list-session`                               |
+| `kts`                         | `tmux kill-server`                                |
+| `vim`, `vi`                   | `nvim` (when installed)                           |
+| `y`                           | yazi file manager that `cd`s to where you quit    |
 
 ## Ghostty
 
-`.config/ghostty/config` sets the cyberdream theme in both variants
+The `ghostty` terminal (selected by default; `--terminals`) renders
+`.config/ghostty/config`, which sets the cyberdream theme in both variants
 (`theme = dark:cyberdream,light:cyberdream-light` follows the system
 appearance), **Iosevka NF** at 15pt with font thickening, a hidden titlebar,
 background opacity 0.95 with blur, Option-as-Alt, and a Display P3 colourspace.
 It also maps the private-use codepoints `U+F4000–U+F47FF` to the **lobe-icons**
 glyph font — the AI-brand glyphs that `dotty init` installs and that name the
 agent windows in [tmux](tmux.md). Matching terminfo entries for `xterm-ghostty`
-are linked into `~/.terminfo`.
+are linked into `~/.terminfo`. The [Rex](rex.md) terminal is the alternative.
 
 ## Git
 

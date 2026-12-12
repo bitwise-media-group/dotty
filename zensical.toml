@@ -41,6 +41,7 @@ nav = [
     { "macOS defaults" = "reference/macos-defaults.md" },
     { "Agent sandboxing" = "reference/agent-sandboxing.md" },
     { "tmux" = "reference/tmux.md" },
+    { "Rex" = "reference/rex.md" },
     { "Neovim" = "reference/neovim.md" },
     { "Shell & terminal" = "reference/shell.md" },
   ] },

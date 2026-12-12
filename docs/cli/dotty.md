@@ -35,7 +35,9 @@ signing keys that live on those keys (including git commit signing).
 * [dotty packages](dotty_packages.md)	 - Manage the profile's packages (mise tools and bootstrap packages).
 * [dotty private](dotty_private.md)	 - Manage the encrypted private dotfiles repository.
 * [dotty profile](dotty_profile.md)	 - Manage system profiles that travel across machines.
+* [dotty rex](dotty_rex.md)	 - Rex terminal integration.
 * [dotty security-key](dotty_security-key.md)	 - Manage hardware security keys.
+* [dotty session](dotty_session.md)	 - Dev sessions for agent-driven development, in tmux or Rex.
 * [dotty signing-key](dotty_signing-key.md)	 - Create and use SSH signing keys on hardware security keys.
 * [dotty tmux](dotty_tmux.md)	 - Tmux sessions for agent-driven development.
 

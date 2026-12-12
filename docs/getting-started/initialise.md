@@ -38,6 +38,7 @@ afterwards to finish it.
     ```sh
     dotty init \
       --profile-name=personal \
+      --terminals=ghostty \
       --addons=tmux,nvim,lsd \
       --agents=claude-code,codex \
       --harden \
@@ -67,13 +68,20 @@ machine's name. Answers are stored in the profile, so re-running `init` later
 walks the same interview with your previous answers as defaults. See
 [Profiles](../guides/profiles.md).
 
+### Terminals
+
+Which terminal emulators to install and configure: `ghostty` (the default) and
+`rex`, a terminal with its own persistent multiplexer that can stand in for tmux
+— see the [Rex reference](../reference/rex.md). Pick either or both; profiles
+from before the question keep Ghostty.
+
 ### Addons
 
 Optional tools, each rendering its config into the repo: `nvim`, `btop`,
 `kubernetes` (k9s plus kubectl, flux, colima and docker; formerly `k9s`, which
-still selects it), `lazygit`, `lsd`, `tmux`, `yazi`. ghostty, zsh, oh-my-posh,
-vivid, and git config are always included. The
-[reference section](../reference/tmux.md) documents what each config contains.
+still selects it), `lazygit`, `lsd`, `tmux`, `yazi`. zsh, oh-my-posh, vivid, and
+git config are always included. The [reference section](../reference/tmux.md)
+documents what each config contains.
 
 ### Coding agents
 
@@ -124,9 +132,9 @@ shared root. See [Agent worktrees & re-signing](../guides/worktrees.md).
 ### macOS
 
 Which [defaults groups](../reference/macos-defaults.md) to apply, which optional
-apps the Dock pins when you pick the dock group (Ghostty, plus Claude and
-ChatGPT when you chose those agents; `--dock-apps`), and optional system-wide
-smart-card (PIV) login enforcement.
+apps the Dock pins when you pick the dock group (the terminals you chose, plus
+Claude and ChatGPT when you chose those agents; `--dock-apps`), and optional
+system-wide smart-card (PIV) login enforcement.
 
 ### Conflicts
 

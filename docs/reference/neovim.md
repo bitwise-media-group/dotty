@@ -82,7 +82,8 @@ Custom maps on top of LazyVim's defaults (`lua/config/keymaps.lua`):
   preview, and switches the tmux client on confirm.
 - **grug-far** — project-wide search and replace.
 - **vim-tmux-navigator** — the tmux-side counterpart lives in the
-  [tmux config](tmux.md).
+  [tmux config](tmux.md). In [Rex](rex.md) (outside tmux) the same keys move
+  between splits and run `rex focus` at an edge.
 - **ghostty** — loads Ghostty's bundled Neovim runtime files.
 - **blink** — completion without preselection.
 - **sqlfluff** — SQL formatting and linting via conform + nvim-lint.

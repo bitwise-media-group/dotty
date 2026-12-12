@@ -191,13 +191,14 @@ Dock pin?" question, or `--dock-apps`:
 
 | `--dock-apps` value | App                         | Offered when                        |
 | ------------------- | --------------------------- | ----------------------------------- |
-| `ghostty`           | `/Applications/Ghostty.app` | always                              |
+| `ghostty`           | `/Applications/Ghostty.app` | the `ghostty` terminal is selected  |
+| `rex`               | `/Applications/Rex.app`     | the `rex` terminal is selected      |
 | `claude-code`       | `/Applications/Claude.app`  | the `claude-code` agent is selected |
 | `codex`             | `/Applications/ChatGPT.app` | the `codex` agent is selected       |
 
 Without an answer, every offered app is pinned. mise refuses to pin an app that
 isn't installed, which is why init installs packages before applying the
-defaults; the agents' fragments install the Claude and ChatGPT casks.
+defaults; the terminals' and agents' fragments install their casks.
 
 The Downloads stack is left alone. It's the macOS default, and managing it would
 commit a per-user path that the Dock then decorates with its own IDs.
@@ -221,10 +222,13 @@ bridge described in
 
 ## default-terminal
 
-Ghostty opens shell scripts and executables. macOS keeps these handlers in
-Launch Services, not in a defaults key mise could set entry by entry, so the
-fragment installs [duti](https://github.com/moretension/duti) as a bootstrap
-package and its `post-defaults` hook runs:
+The profile's terminal opens shell scripts and executables: Ghostty when it is
+selected, otherwise [Rex](rex.md) (`com.superlogical.rex` in place of Ghostty's
+bundle id below). With no terminal selected the group changes nothing. macOS
+keeps these handlers in Launch Services, not in a defaults key mise could set
+entry by entry, so the fragment installs
+[duti](https://github.com/moretension/duti) as a bootstrap package and its
+`post-defaults` hook runs:
 
 ```sh
 duti -s com.mitchellh.ghostty public.unix-executable shell
@@ -233,8 +237,8 @@ duti -s com.mitchellh.ghostty public.shell-script all               # .sh
 duti -s com.mitchellh.ghostty public.zsh-script all                 # .zsh
 ```
 
-Ghostty declares no URL schemes, so `ssh://` and `x-man-page://` links stay with
-Terminal. Check the result with `duti -x sh`.
+Neither terminal declares URL schemes, so `ssh://` and `x-man-page://` links
+stay with Terminal. Check the result with `duti -x sh`.
 
 ## Smartcard enforcement (PIV)
 

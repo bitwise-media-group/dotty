@@ -43,16 +43,18 @@ teaches the habits the sandbox assumes: temp files under `$TMPDIR`,
 Conventional Commit messages, and the `commit.sh` hand-off for signed
 commits (see [Agent worktrees & re-signing](../guides/worktrees.md)).
 
-## Agent sessions in tmux
+## Agent sessions in tmux or Rex
 
-With the tmux addon, [`dotty tmux new`](../cli/dotty_tmux_new.md) opens a
-development session for a repo with a window per installed agent — or
-launch one ad hoc with ++ctrl+a++ then ++shift+c++ (Claude Code),
-++shift+g++ (Grok), ++shift+o++ (OpenCode), ++shift+p++ (Pi), or ++shift+x++
-(Codex). Every
-agent reports into the status bar via lifecycle hooks: a peach ● when it's
-finished and waiting, a red 🔔 when it needs an approval. Details in the
-[tmux reference](../reference/tmux.md).
+With the tmux addon or the Rex terminal,
+[`dotty session new`](../cli/dotty_session_new.md) (`sts`) opens a
+development session for a repo with a window per installed agent, in
+whichever of the two you run it from — or launch one ad hoc with ++ctrl+a++
+then ++shift+c++ (Claude Code), ++shift+g++ (Grok), ++shift+o++ (OpenCode),
+++shift+p++ (Pi), or ++shift+x++ (Codex). In tmux, every agent reports into the
+status bar via lifecycle hooks: a peach ● when it's finished and waiting, a
+red 🔔 when it needs an approval. Rex shows the same states as tab badges and
+notifications. Details in the [tmux](../reference/tmux.md) and
+[Rex](../reference/rex.md) references.
 
 ## Worktrees, in one paragraph
 
