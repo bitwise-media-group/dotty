@@ -25,16 +25,26 @@ dotty init --terminals=rex          # Rex instead of Ghostty
 dotty init --terminals=ghostty,rex  # both
 ```
 
-The `terminal:rex` component installs the `rex-app` cask (which links the `rex`
-CLI into Homebrew's bin), renders `~/.config/rex/init.lua` and the cyberdream
-themes under `~/.config/rex/themes/`, and links the compiled `xterm-rex`
-terminfo entry into `~/.terminfo`. `~/.config/rex` stays a real directory,
+The `terminal:rex` component installs the `rex-app@snapshot` cask (which links
+the `rex` CLI into Homebrew's bin), renders `~/.config/rex/init.lua` and the
+cyberdream themes under `~/.config/rex/themes/`, and links the compiled
+`xterm-rex` terminfo entry into `~/.terminfo`. `~/.config/rex` stays a real directory,
 because Rex writes runtime files (its ssh guard) beside `init.lua`. With
 [security keys](../getting-started/signing.md) on, dotty owns `~/.ssh/config`,
 so it includes Rex's guard (`~/.config/rex/ssh_config`) at the top itself. The
 include names the guard by absolute path, since `rex terminfo setup` finds it by
 reading the file and expands neither `~` nor relative paths, so the ssh config
 renders per profile. Profiles from before the question keep Ghostty.
+
+The snapshot cask follows Rex's snapshot channel, which matches the Lua API
+documented at [superlogical.com/rex/docs](https://www.superlogical.com/rex/docs)
+that the rendered `init.lua` uses; the stable `rex-app` cask lags behind it. The
+two casks conflict, and dotty doesn't uninstall packages, so a machine that
+already has the stable cask needs it removed before the next bootstrap:
+
+```sh
+brew uninstall --cask rex-app   # keeps sessions in ~/Library/Application Support/rex
+```
 
 With Rex selected, `env.zsh` exports `DOTTY_MULTIPLEXER=rex`, so
 [`dotty session new`](../cli/dotty_session_new.md) builds Rex sessions even when
@@ -73,17 +83,34 @@ Pressing ++ctrl+a++ twice sends a real ++ctrl+a++ to the terminal.
 | ++minus++                     | Split down                                |
 | ++c++                         | New tab                                   |
 | ++ctrl+p++ / ++ctrl+n++       | Previous / next tab                       |
-| ++h++ / ++j++ / ++k++ / ++l++ | Resize the pane by 5                      |
-| ++m++                         | Toggle pane zoom                          |
-| ++r++                         | Repeat mode (below)                       |
+| ++1++ … ++9++                 | Go to that tab                            |
+| ++h++ / ++j++ / ++k++ / ++l++ | Resize the pane by 5 (repeats, below)     |
+| ++m++                         | Toggle pane zoom (repeats, below)         |
 | ++s++                         | Toggle Rex's session sidebar              |
 | ++backspace++ or ++f++        | Close the session                         |
 | ++shift+enter++ _(root)_      | Sends ++ctrl+j++, the agents' newline key |
 
-tmux's `bind -r` lets a key repeat without the prefix. Rex has no repeat timer,
-so ++ctrl+a++ ++r++ enters a `repeat` mode instead: ++h++/++j++/++k++/++l++
-resize and ++m++ zooms as often as you press them, and ++enter++ or ++esc++
-leaves.
+The resize and zoom keys repeat the way tmux's `bind -r` does: after
+++ctrl+a++ ++j++, a bare ++j++ resizes again until half a second (tmux's default
+`repeat-time`) passes without a press. Rex has no key timer, so each press
+enters a non-exclusive `resize` mode and starts a detached sleep that leaves it
+through `rex do client.mode.exit_all` unless a newer press came first. Every
+other key, ++ctrl+a++ sequences included, works as usual meanwhile; ++esc++
+leaves early.
+
+## Tab labels
+
+Tabs are labelled `[index] <process> · <title>` (`[3] claude · Claude Code`),
+like tmux's automatic-rename with the position added, so the ++ctrl+a++ digit
+for each tab is visible. The process is the focused pane's foreground program;
+the title is the one that program set, left out when it set none or it repeats
+the process name, with agents' working spinners stripped.
+
+Rex sends events only to scripts run with `rex do`, never to `init.lua`, so the
+labelling lives in `~/.config/rex/tab-labels.lua` and `init.lua` starts it
+(`rex do --all`) detached each time it loads, replacing the copy the previous
+load started. It relabels a session shortly after any title, foreground-process
+or layout change, and touches only labels that differ.
 
 ++ctrl+h++/++ctrl+j++/++ctrl+k++/++ctrl+l++ _(root)_ move between Rex panes. In
 a terminal running Neovim the key goes to Neovim instead, whose
@@ -98,9 +125,9 @@ macOS defaults stay.
 ## Coding agents
 
 ++ctrl+a++ then ++shift++ plus a letter opens an agent in a new tab at the
-focused pane's directory, the same letters as tmux. ++ctrl+a++ then
-++alt+shift++ plus the letter opens it with its OS sandbox off; permission
-prompts still apply (see [Agent sandboxing](agent-sandboxing.md)).
+focused pane's directory, the same letters as tmux, and switches to that tab.
+++ctrl+a++ then ++alt+shift++ plus the letter opens it with its OS sandbox off,
+and its tab label keeps a warning glyph; permission prompts still apply (see [Agent sandboxing](agent-sandboxing.md)).
 
 | Letter | Agent       | Without the sandbox                                 |
 | ------ | ----------- | --------------------------------------------------- |
@@ -127,10 +154,10 @@ repository and builds its dev session in Rex when run inside a Rex terminal:
 - a `zsh` tab,
 - one tab per installed agent: claude, codex, grok, opencode, pi.
 
-Every tab label carries the repository (`claude · dotty`), since Rex's tab bar,
-session picker and notifications span sessions. Labels carry no glyph: Rex draws
-each program's own icon beside the label, and an agent's terminal title does not
-replace it. Running it again for the same repository switches to the existing
+Each tab starts labelled with the repository (`claude · dotty`) until the
+[tab labeller](#tab-labels) renames it; the session's own label already names
+the repository. Labels carry no program glyph: Rex draws each program's own icon
+beside the label. Running it again for the same repository switches to the existing
 session instead of building another; the switch is a client action, so it needs
 Remote Control on.
 

@@ -32,25 +32,86 @@ rex.bind("ctrl+a>c", "client.tab.new")
 rex.bind("ctrl+a>ctrl+p", "client.tab.previous")
 rex.bind("ctrl+a>ctrl+n", "client.tab.next")
 
--- resize and zoom
-rex.bind("ctrl+a>j", "pane.resize", { amount = 5, direction = "down" })
-rex.bind("ctrl+a>k", "pane.resize", { amount = 5, direction = "up" })
-rex.bind("ctrl+a>l", "pane.resize", { amount = 5, direction = "right" })
-rex.bind("ctrl+a>h", "pane.resize", { amount = 5, direction = "left" })
-rex.bind("ctrl+a>m", "pane.zoom")
+-- ctrl+a then 1–9 shows that tab (tmux select-window with base-index 1)
+for index = 1, 9 do
+  rex.bind("ctrl+a>" .. index, "client.tab.goto", { index = index })
+end
 
--- tmux `bind -r` repeats without the prefix; Rex has no repeat timer, so a
--- repeat mode stands in: ctrl+a then r, h/j/k/l/m as often as needed, and
--- enter or escape to leave.
-rex.mode("repeat", { exclusive = true })
-rex.bind("ctrl+a>r", "client.mode.enter", { name = "repeat" })
-rex.bind("repeat/enter", "client.mode.exit")
-rex.bind("repeat/escape", "client.mode.exit")
-rex.bind("repeat/j", "pane.resize", { amount = 5, direction = "down" })
-rex.bind("repeat/k", "pane.resize", { amount = 5, direction = "up" })
-rex.bind("repeat/l", "pane.resize", { amount = 5, direction = "right" })
-rex.bind("repeat/h", "pane.resize", { amount = 5, direction = "left" })
-rex.bind("repeat/m", "pane.zoom")
+-- ── Resize and zoom, repeating like tmux `bind -r` ──────────────────────────
+-- ctrl+a then h/j/k/l resizes (m zooms), and until repeat_time passes with no
+-- further press the bare key does it again without the prefix. Rex has no key
+-- timer and rex.after is for scripts only, so each press enters the "resize"
+-- mode and starts a detached sleep that then leaves it through the rex CLI,
+-- unless a newer press has rewritten the client's token file by then. The mode
+-- is not exclusive, so every other key, ctrl+a sequences included, acts as
+-- usual meanwhile; escape leaves it early.
+local repeat_time = 0.5 -- seconds, tmux's default repeat-time
+local resize_mode = "resize"
+local resize_steps = {
+  h = { action = "pane.resize", args = { amount = 5, direction = "left" } },
+  j = { action = "pane.resize", args = { amount = 5, direction = "down" } },
+  k = { action = "pane.resize", args = { amount = 5, direction = "up" } },
+  l = { action = "pane.resize", args = { amount = 5, direction = "right" } },
+  m = { action = "pane.zoom" },
+}
+
+-- The server's PATH may lack the rex CLI, so the timer also looks where
+-- Homebrew links it and where Rex.app bundles it.
+local rex_path = "/opt/homebrew/bin:/usr/local/bin:/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS"
+
+-- $0 token file, $1 token, $2 delay, $3 client. Leaves every mode, not one:
+-- ctrl+a then h inside the window enters the mode a second time.
+local resize_timer = 'sleep "$2"; [ "$(cat "$0" 2>/dev/null)" = "$1" ] || exit 0; '
+  .. 'PATH="$PATH:' .. rex_path .. '"; exec rex -C "$3" do client.mode.exit_all'
+
+local resize_presses = 0
+
+local function resize_step(step, enter)
+  return function(ctx)
+    rex.client.queue(step.action, step.args)
+    if enter then
+      rex.client.queue("client.mode.enter", { name = resize_mode })
+    end
+    local client = ctx and ctx.client_id
+    if not client then
+      return
+    end
+    resize_presses = resize_presses + 1
+    local token = os.time() .. "-" .. os.clock() .. "-" .. resize_presses
+    local file = (os.getenv("TMPDIR") or "/tmp/") .. "/dotty-rex-resize-" .. client:gsub("[^%w_-]", "_")
+    local f = io.open(file, "w")
+    if not f then
+      return
+    end
+    f:write(token)
+    f:close()
+    rex.exec.start(
+      { "/bin/sh", "-c", resize_timer, file, token, tostring(repeat_time), client },
+      { detach = true, stdout = false, stderr = false }
+    )
+  end
+end
+
+rex.mode(resize_mode, { exclusive = false })
+for key, step in pairs(resize_steps) do
+  local name = "dotty_resize_" .. key
+  rex.action({
+    name = name,
+    title = "Resize (" .. key .. ")",
+    category = "dotty",
+    repeats = true,
+    run = resize_step(step, true),
+  })
+  rex.action({
+    name = name .. "_again",
+    title = "Resize again (" .. key .. ")",
+    category = "dotty",
+    repeats = true,
+    run = resize_step(step, false),
+  })
+  rex.bind("ctrl+a>" .. key, name)
+  rex.bind(resize_mode .. "/" .. key, name .. "_again")
+end
 
 -- the session sidebar (replaces the tmux add-on's dotty sidebar)
 rex.bind("ctrl+a>s", "client.sidebar.toggle")
@@ -65,9 +126,11 @@ rex.bind("shift+enter", "pane.send_key", { key = "ctrl+j" })
 -- ── Coding agents ───────────────────────────────────────────────────────────
 -- ctrl+a then shift+<key> opens an agent in a new tab at the focused
 -- terminal's directory; ctrl+a then alt+shift+<key> opens it with its OS
--- sandbox off (permission prompts still apply). Labels match `dotty session
--- new`: "<agent> · <directory>", plus a warning glyph when unsandboxed. Rex
--- draws each program's own icon beside the label, so the label carries none.
+-- sandbox off (permission prompts still apply), and switches to that tab. The
+-- label starts as `dotty session new`'s "<agent> · <directory>", plus a
+-- warning glyph when unsandboxed, until tab-labels.lua (below) renames it and
+-- keeps the glyph. Rex draws each program's own icon beside the label, so the
+-- label carries none.
 local agents = {
   { key = "c", bin = "claude", unsandboxed = { "--settings", '{"sandbox":{"enabled":false}}' } },
   { key = "x", bin = "codex", unsandboxed = { "--sandbox", "danger-full-access" } },
@@ -137,13 +200,21 @@ local function open_agent(agent, sandboxed)
       end
       label = label .. "  " .. unlock_glyph
     end
-    rex.session.new_window({
+    local window = rex.session.new_window({
       window_label = label,
       layout = rex.layout.block({
         flavor = "com.superlogical.terminal.shell",
         options = { command = argv, cwd = cwd },
       }),
     })
+    -- The new window becomes the session's active one, but the app keeps
+    -- showing the tab it was on until told to switch.
+    if window and window.window_id and ctx and ctx.session_id then
+      rex.client.perform({
+        action = "session.select",
+        args = { session_id = ctx.session_id, window_id = window.window_id },
+      })
+    end
   end
 end
 
@@ -194,4 +265,32 @@ for key, direction in pairs({ h = "left", j = "down", k = "up", l = "right" }) d
     end)
     return ok and handled
   end)
+end
+
+-- ── Tab labels ──────────────────────────────────────────────────────────────
+-- tab-labels.lua names each tab "[index] <process> · <title>". Only scripts
+-- run with `rex do` hear events, so every load of this file starts it
+-- detached, replacing the copy an earlier load started (found through its
+-- pid file, and killed only if that pid still runs this script) so a
+-- `rex config reload` picks up edits to it. It waits for the server to answer,
+-- since the server reads this file before it listens.
+local config_dir = (os.getenv("REX_CONFIG") or ""):match("^(.*)/[^/]*$")
+  or ((os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")) .. "/rex")
+local tab_labels = config_dir .. "/tab-labels.lua"
+local tab_labels_pid = (os.getenv("TMPDIR") or "/tmp") .. "/dotty-rex-tab-labels.pid"
+
+local tab_labels_launcher = 'old=$(cat "$1" 2>/dev/null) && case "$(ps -p "$old" -o command= 2>/dev/null)" in '
+  .. '*tab-labels.lua*) kill "$old" ;; esac; echo $$ > "$1"; '
+  .. 'PATH="$PATH:' .. rex_path .. '"; tries=0; '
+  .. "until rex server status --autostart=false >/dev/null 2>&1; do "
+  .. "tries=$((tries + 1)); [ $tries -gt 30 ] && exit 1; sleep 1; done; "
+  .. 'exec rex do --all --autostart=false "$0"'
+
+local tab_labels_file = io.open(tab_labels)
+if tab_labels_file then
+  tab_labels_file:close()
+  rex.exec.start(
+    { "/bin/sh", "-c", tab_labels_launcher, tab_labels, tab_labels_pid },
+    { detach = true, stdout = false, stderr = false }
+  )
 end
