@@ -4,5 +4,9 @@
 # The cask links the rex CLI into Homebrew's bin, so `dotty session new` and
 # `dotty rex setup` find it outside Rex terminals too (inside them Rex puts
 # its own bin dir first on PATH).
+# rex-app@snapshot follows Rex's snapshot channel, which tracks the Lua API
+# documented at superlogical.com/rex/docs that init.lua is written against;
+# the stable rex-app cask lags it. The two casks conflict (both install
+# Rex.app), so switching from stable needs `brew uninstall --cask rex-app`.
 [bootstrap.packages]
-"brew-cask:rex-app" = { version = "latest", os = "macos" }
+"brew-cask:rex-app@snapshot" = { version = "latest", os = "macos" }
