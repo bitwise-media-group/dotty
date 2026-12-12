@@ -36,6 +36,21 @@ func LinkHomeMise(
 	if err := client.DotfilesRoot(scaffold.HomeDir(repo)); err != nil {
 		return Report{}, "", err
 	}
+	configDir, err := cli.ConfigDir()
+	if err != nil {
+		return Report{}, "", err
+	}
+	// A render that moved (a shared file promoted into the profile) leaves its
+	// old registration pointing at nothing, and mise then refuses every apply.
+	profileHome := filepath.Join(scaffold.ProfilesDir(repo), a.ProfileName, "home")
+	pruned, err := client.PruneMissingDotfiles(
+		scaffold.HomeDir(repo), profileHome, filepath.Join(configDir, "active-profile", "home"))
+	if err != nil {
+		return Report{}, "", err
+	}
+	if len(pruned) > 0 {
+		tui.Infof(ios, "Dropped mise dotfile entries whose source moved: %s", strings.Join(pruned, ", "))
+	}
 	d := &miseDeployment{client: client, home: home}
 	rep, backup, err := linkHome(ctx, ios, a, repo, home, onConflict, d)
 	if err != nil {
@@ -45,7 +60,6 @@ func LinkHomeMise(
 	// Managed targets keep their symlink/copy modes; history tracks sources
 	// separately so rollback and undo do not replace deployment entries.
 	paths := []string{"track", "--yes", scaffold.HomeDir(repo)}
-	profileHome := filepath.Join(scaffold.ProfilesDir(repo), a.ProfileName, "home")
 	if _, err := os.Stat(profileHome); err == nil {
 		paths = append(paths, profileHome)
 	}

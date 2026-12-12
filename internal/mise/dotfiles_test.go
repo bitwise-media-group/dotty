@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -43,5 +44,64 @@ func TestDotfilesPassthrough(t *testing.T) {
 	want := "interactive dot --cd " + c.Dir + " track --dry-run ~/a file"
 	if got := r.argvs(t, "mise", c.Dir); len(got) != 1 || got[0] != want {
 		t.Fatalf("calls = %v", got)
+	}
+}
+
+// TestPruneMissingDotfiles drops dotty's registrations whose source moved
+// away under a managed root, and keeps live ones, user entries outside the
+// roots, and long-form tables a user edited.
+func TestPruneMissingDotfiles(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	repoHome := filepath.Join(home, "Repos", "dotfiles", "home")
+	live := filepath.Join(repoHome, ".config", "zsh", ".zshrc")
+	if err := os.MkdirAll(filepath.Dir(live), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(live, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(home, "mise")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	config := `[dotfiles]
+# dotty: registered home tree
+"~/.ssh/config" = { source = "~/Repos/dotfiles/home/.ssh/config", mode = "symlink" }
+"~/.config/zsh/.zshrc" = { source = "~/Repos/dotfiles/home/.config/zsh/.zshrc", mode = "symlink" }
+"~/.gone" = "~/Repos/dotfiles/home/.gone"
+"~/.mine" = "~/elsewhere/.mine"
+
+[dotfiles."~/.edited"]
+source = "~/Repos/dotfiles/home/.edited"
+`
+	if err := os.WriteFile(ConfigPath(dir), []byte(config), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client := New(&fakeRunner{}, "mise", dir)
+	pruned, err := client.PruneMissingDotfiles(repoHome)
+	if err != nil {
+		t.Fatalf("PruneMissingDotfiles: %v", err)
+	}
+	if want := []string{"~/.ssh/config", "~/.gone"}; !slices.Equal(pruned, want) {
+		t.Errorf("pruned = %q, want %q", pruned, want)
+	}
+	data, err := os.ReadFile(ConfigPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, gone := range []string{`"~/.ssh/config"`, `"~/.gone"`} {
+		if strings.Contains(string(data), gone) {
+			t.Errorf("config still declares %s:\n%s", gone, data)
+		}
+	}
+	for _, kept := range []string{`"~/.config/zsh/.zshrc"`, `"~/.mine"`, `[dotfiles."~/.edited"]`} {
+		if !strings.Contains(string(data), kept) {
+			t.Errorf("config lost %s:\n%s", kept, data)
+		}
+	}
+
+	if pruned, err := client.PruneMissingDotfiles(repoHome); err != nil || len(pruned) != 0 {
+		t.Errorf("second PruneMissingDotfiles = %q, %v; want nothing pruned", pruned, err)
 	}
 }
