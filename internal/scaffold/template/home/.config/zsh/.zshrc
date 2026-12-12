@@ -79,7 +79,7 @@ if command -v 'lsd' 1>/dev/null 2>&1; then
 	alias lt='ls --tree'
 fi
 
-alias sts='dotty tmux new'
+alias sts='dotty session new'
 alias lts='tmux list-session'
 alias kts='tmux kill-server'
 

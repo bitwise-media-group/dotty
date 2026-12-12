@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/bitwise-media-group/dotty/internal/devsession"
 )
 
 // SessionRunner runs tmux for session management. Output captures the pane
@@ -20,25 +22,6 @@ type SessionRunner interface {
 	Runner
 	LookPath(name string) (string, error)
 	RunInteractive(ctx context.Context, name string, args ...string) error
-}
-
-// agentWindows lists the coding agents that get a window when installed.
-// Each window is inserted directly after the editor window, so the final
-// order is the reverse of this one (with the shell window first). The window
-// glyphs are lobe-icons brand codepoints (U+F4000–U+F47FF), which render only
-// with the lobe-icons font installed and mapped in the terminal — both wired
-// up by `dotty init` (~/Library/Fonts/lobe-icons.ttf + ghostty's
-// font-codepoint-map); the pinned release lives in internal/fonts. lobe-icons
-// has no Pi mark, so pi takes the Nerd Font nf-md-pi glyph (U+F03FF), which
-// the terminal's Nerd Font already covers.
-var agentWindows = []struct {
-	bin, window string
-}{
-	{"pi", "\U000F03FF  pi"},
-	{"opencode", "\U000F40D3  opencode"},
-	{"grok", "\U000F4079  grok"},
-	{"codex", "\U000F403E  codex"},
-	{"claude", "\U000F4036  claude"},
 }
 
 // SessionName derives the tmux session name from a repository path: its
@@ -63,7 +46,7 @@ func NewSession(ctx context.Context, r SessionRunner, name, dir, editor string, 
 	argv := slices.Concat(
 		[]string{
 			"-u", "new-session", "-d", "-P", "-F", "#{pane_id}",
-			"-s", name, "-n", "  " + filepath.Base(editor), "-c", dir, "-x", "-", "-y", "-", editor,
+			"-s", name, "-n", devsession.EditorGlyph + "  " + filepath.Base(editor), "-c", dir, "-x", "-", "-y", "-", editor,
 		},
 		editorArgs,
 		[]string{"."},
@@ -82,15 +65,17 @@ func NewSession(ctx context.Context, r SessionRunner, name, dir, editor string, 
 
 	_, _ = r.Output(ctx, "tmux", "split-window", "-t", editorPane, "-v", "-l", "10%", "-c", dir)
 	_, _ = r.Output(ctx, "tmux", "select-pane", "-t", editorPane)
-	for _, a := range agentWindows {
-		path, err := r.LookPath(a.bin)
+	// Each window is inserted directly after the editor window, so walking
+	// the agents backwards leaves them in devsession order, behind the shell.
+	for _, a := range slices.Backward(devsession.Agents) {
+		path, err := r.LookPath(a.Bin)
 		if err != nil {
 			continue // agent not installed
 		}
-		argv := []string{"new-window", "-a", "-d", "-t", window, "-c", dir, "-n", a.window, path}
+		argv := []string{"new-window", "-a", "-d", "-t", window, "-c", dir, "-n", a.Window(), path}
 		_, _ = r.Output(ctx, "tmux", argv...)
 	}
-	_, _ = r.Output(ctx, "tmux", "new-window", "-a", "-d", "-t", window, "-n", "  zsh", "-c", dir)
+	_, _ = r.Output(ctx, "tmux", "new-window", "-a", "-d", "-t", window, "-n", devsession.ShellGlyph+"  zsh", "-c", dir)
 	return nil
 }
 
