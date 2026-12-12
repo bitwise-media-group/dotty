@@ -89,26 +89,29 @@ theme = "ansi"
 #   PostToolUse      -> clear      (a tool ran after approval)          Claude: PostToolUse
 #   UserPromptSubmit -> clear      (you replied)                        Claude: UserPromptSubmit
 # Codex has no SessionEnd hook; the four above cover the indicator lifecycle.
+# --app codex: in Rex the same hooks write an OSC 7501 program-status report
+# instead, since Codex reports no status of its own there (Claude Code, Grok
+# and Pi do, so their hooks pass no --app and stay silent in Rex).
 
 [[hooks.Stop]]
 [[hooks.Stop.hooks]]
 type = "command"
-command = "dotty tmux set-status waiting"
+command = "dotty tmux set-status waiting --app codex"
 
 [[hooks.PermissionRequest]]
 [[hooks.PermissionRequest.hooks]]
 type = "command"
-command = "dotty tmux set-status attention"
+command = "dotty tmux set-status attention --app codex"
 
 [[hooks.PostToolUse]]
 [[hooks.PostToolUse.hooks]]
 type = "command"
-command = "dotty tmux set-status clear"
+command = "dotty tmux set-status clear --app codex"
 
 [[hooks.UserPromptSubmit]]
 [[hooks.UserPromptSubmit.hooks]]
 type = "command"
-command = "dotty tmux set-status clear"
+command = "dotty tmux set-status clear --app codex"
 
 # ── Credential-read guard ────────────────────────────────────────────────────
 {{- if .Harden }}
