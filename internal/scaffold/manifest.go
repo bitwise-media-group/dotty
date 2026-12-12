@@ -40,6 +40,7 @@ var templated = map[string]bool{
 	"template/machine/security-keys.gitconfig":      true,
 	"template/machine/worktrees.gitconfig":          true,
 	"template/home/.config/git/ignore":              true,
+	"template/home/.ssh/config":                     true,
 	"template/home/.config/claude/settings.json":    true,
 	"template/home/.config/codex/dotty.config.toml": true,
 	"template/home/.config/opencode/opencode.jsonc": true,
@@ -50,6 +51,7 @@ var templated = map[string]bool{
 	"template/mise.d/agent-pi.toml":                 true,
 	"template/mise.d/core.toml":                     true,
 	"template/mise.d/macos-dock.toml":               true,
+	"template/mise.d/macos-default-terminal.toml":   true,
 }
 
 // machine lists the embedded files whose rendered output varies per machine
@@ -95,18 +97,16 @@ var executable = map[string]bool{
 }
 
 // manifest maps wizard selections onto the template. IDs are what selected()
-// derives from Answers: core, addon:<name>, agent:<name>,
+// derives from Answers: core, terminal:<name>, addon:<name>, agent:<name>,
 // feature:security-keys, feature:hush-login, macos:<group>.
 var manifest = []Component{
 	{
 		ID: "core",
 		Prefixes: []string{
-			"template/home/.config/ghostty",
 			"template/home/.config/oh-my-posh/prompt.yaml",
 			"template/home/.config/vivid",
 			"template/home/.config/zsh",
 			"template/home/.config/git",
-			"template/home/.terminfo",
 			"template/home/.zshenv",
 		},
 		Renames: map[string]string{
@@ -122,6 +122,35 @@ var manifest = []Component{
 		// .config/dotty stays a real directory so the machine-local
 		// active-profile symlink lives beside the repo-linked profiles.
 		Unfold: []string{".config", ".config/dotty", ".config/zsh"},
+	},
+
+	// One component per terminal emulator (Answers.Terminals). Each ships its
+	// own compiled terminfo entries (name plus alias) rather than letting the
+	// terminal's own setup write into the linked ~/.terminfo.
+	{
+		ID: "terminal:ghostty",
+		Prefixes: []string{
+			"template/home/.config/ghostty",
+			"template/home/.terminfo/67/ghostty",
+			"template/home/.terminfo/78/xterm-ghostty",
+		},
+		Mise: "template/mise.d/terminal-ghostty.toml",
+	},
+	{
+		// Rex keeps runtime files (its ssh guard config) beside init.lua, so
+		// its directory stays real.
+		ID: "terminal:rex",
+		Prefixes: []string{
+			"template/home/.config/rex",
+			// rex terminfo setup writes both the hex and the letter
+			// directories; shipping all four keeps its rewrite a no-op.
+			"template/home/.terminfo/72/rex",
+			"template/home/.terminfo/78/xterm-rex",
+			"template/home/.terminfo/r/rex",
+			"template/home/.terminfo/x/xterm-rex",
+		},
+		Mise:   "template/mise.d/terminal-rex.toml",
+		Unfold: []string{".config/rex"},
 	},
 
 	{

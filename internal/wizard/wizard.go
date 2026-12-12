@@ -37,6 +37,7 @@ type Flags struct {
 	// keeps unless a flag replaces it.
 	ProfileName    string
 	Description    string
+	Terminals      []string
 	AddOns         []string
 	Agents         []string
 	ImportPackages bool
@@ -109,7 +110,8 @@ func Collect(ios cli.IOStreams, flags Flags, home string) (scaffold.Answers, str
 		answers = mergeAnswers(prev, flags, reposDir, repo, home)
 	} else {
 		answers = scaffold.Answers{ProfileName: profileName, Description: flags.Description,
-			AddOns: scaffold.CanonicalAddOns(flags.AddOns), Agents: flags.Agents, ImportPackages: flags.ImportPackages,
+			Terminals: flags.Terminals,
+			AddOns:    scaffold.CanonicalAddOns(flags.AddOns), Agents: flags.Agents, ImportPackages: flags.ImportPackages,
 			LockfilePlatforms: flags.LockfilePlatforms,
 			Marketplace:       flags.Marketplace, Harden: flags.Harden, SecurityKeys: flags.SecurityKeys,
 			HushLogin: flags.hushLogin(true), MacOSDefaults: flags.MacOSDefaults, DockApps: flags.DockApps, PIV: flags.PIV,
@@ -216,8 +218,9 @@ func ConfirmSummary(ios cli.IOStreams, a scaffold.Answers, repo string, rerun bo
 	if rerun {
 		verb = "re-render"
 	}
-	tui.Infof(ios, "About to %s %s: profile %q, add-ons [%s], agents [%s], then link into $HOME.",
-		verb, repo, a.ProfileName, strings.Join(a.AddOns, " "), strings.Join(a.Agents, " "))
+	tui.Infof(ios, "About to %s %s: profile %q, terminals [%s], add-ons [%s], agents [%s], then link into $HOME.",
+		verb, repo, a.ProfileName, strings.Join(a.EffectiveTerminals(), " "), strings.Join(a.AddOns, " "),
+		strings.Join(a.Agents, " "))
 	ok, err := tui.Confirm(ios, "Proceed?", "")
 	if errors.Is(err, tui.ErrNotInteractive) {
 		return false, errors.New("cannot confirm without a terminal; pass --yes")
@@ -430,7 +433,7 @@ func askPath(ios cli.IOStreams, title, def string, suggestions []string) (string
 }
 
 // collectSelections asks the what-goes-on-this-machine-class questions:
-// package seeding, add-ons, agents, and — once agents are chosen — the
+// package seeding, terminals, add-ons, agents, and — once agents are chosen — the
 // marketplace, hardening, and security keys. Flags silence their question,
 // as does --yes when the stored profile already answers it; everything else
 // is asked with the seeded answer (a previous run's, or the zero value) as
@@ -445,6 +448,14 @@ func collectSelections(ios cli.IOStreams, flags Flags, known scaffold.AnswerKeys
 		}
 	}
 
+	if flags.Terminals == nil && ios.IsInteractive() && !flags.reuses(known.Terminals) {
+		if answers.Terminals, err = askMulti(ios, "Which terminals do you want?", terminalOptions,
+			answers.EffectiveTerminals()); err != nil {
+			return err
+		}
+	} else if answers.Terminals == nil {
+		answers.Terminals = []string{scaffold.DefaultTerminal}
+	}
 	if flags.AddOns == nil && ios.IsInteractive() && !flags.reuses(known.AddOns) {
 		if answers.AddOns, err = askMulti(ios, "Which add-ons do you want?", addOnOptions, answers.AddOns); err != nil {
 			return err
@@ -577,7 +588,7 @@ func collectMacOSAnswers(ios cli.IOStreams, flags Flags, known scaffold.AnswerKe
 	}
 
 	if slices.Contains(answers.MacOSDefaults, "dock") && flags.DockApps == nil && !flags.reuses(known.DockApps) {
-		options := dockAppOptions(answers.Agents)
+		options := dockAppOptions(answers.EffectiveTerminals(), answers.Agents)
 		selected := answers.DockApps
 		if selected == nil {
 			for _, o := range options {
@@ -603,11 +614,16 @@ func collectMacOSAnswers(ios cli.IOStreams, flags Flags, known scaffold.AnswerKe
 	return nil
 }
 
-// dockAppOptions are the optional Dock apps on offer: Ghostty always (core
-// installs it), and each agent's desktop app only when the agent is picked,
+// dockAppOptions are the optional Dock apps on offer: each selected
+// terminal, and each agent's desktop app only when the agent is picked,
 // keyed by the agent's id.
-func dockAppOptions(agents []string) []tui.Option {
-	options := []tui.Option{{Label: "ghostty", Value: "ghostty"}}
+func dockAppOptions(terminals, agents []string) []tui.Option {
+	var options []tui.Option
+	for _, t := range terminalOptions {
+		if slices.Contains(terminals, t.Value) {
+			options = append(options, tui.Option{Label: t.Value, Value: t.Value})
+		}
+	}
 	if slices.Contains(agents, "claude-code") {
 		options = append(options, tui.Option{Label: "claude", Value: "claude-code"})
 	}
@@ -615,6 +631,11 @@ func dockAppOptions(agents []string) []tui.Option {
 		options = append(options, tui.Option{Label: "chatgpt (codex)", Value: "codex"})
 	}
 	return options
+}
+
+var terminalOptions = []tui.Option{
+	{Label: "ghostty", Value: scaffold.TerminalGhostty},
+	{Label: "rex (multiplexing terminal; replaces tmux)", Value: scaffold.TerminalRex},
 }
 
 var addOnOptions = []tui.Option{
@@ -649,6 +670,9 @@ func mergeAnswers(prev scaffold.Answers, flags Flags, reposDir, repo, home strin
 	}
 	if flags.LockfilePlatforms != nil {
 		prev.LockfilePlatforms = flags.LockfilePlatforms
+	}
+	if flags.Terminals != nil {
+		prev.Terminals = flags.Terminals
 	}
 	if flags.AddOns != nil {
 		prev.AddOns = scaffold.CanonicalAddOns(flags.AddOns)

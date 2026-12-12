@@ -47,7 +47,7 @@ func TestPlanRendersMiseFragments(t *testing.T) {
 		}
 	}
 	want := []string{"addon-nvim.toml", "addon-tmux.toml", "agent-codex.toml", "core.toml", "feature-security-keys.toml",
-		"macos-dock.toml", "macos-spaces.toml"}
+		"macos-dock.toml", "macos-spaces.toml", "terminal-ghostty.toml"}
 	if !slices.Equal(fragments, want) {
 		t.Errorf("fragments = %v, want %v", fragments, want)
 	}

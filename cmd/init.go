@@ -39,8 +39,9 @@ var initCmd = &cobra.Command{
 	Short: "Scaffold a new dotfiles repository and set up this machine.",
 	Long: `Create a dotfiles repository from the template embedded in dotty, driven by
 a short wizard: where repositories live, which optional tools and coding
-agents to include, and whether to seed the packages from what is installed.
-ghostty, oh-my-posh, vivid, zsh, and git config are always included.
+agents to include, which terminals (ghostty, rex) to install, and whether to
+seed the packages from what is installed. oh-my-posh, vivid, zsh, and git
+config are always included.
 
 Nothing is written until a summary is confirmed. init then renders the
 repository — including the profile (answers, the mise package directory,
@@ -69,7 +70,7 @@ answer and skips the confirmation summary, asking only which profile to use
 plus any question the stored profile predates. A new machine adopts a fresh
 clone the same way — run init from inside it, or point --repo at it.`,
 	Example: `  dotty init
-  dotty init --repo ~/Repos/dotfiles --addons=tmux,lsd --agents=claude-code --yes`,
+  dotty init --repo ~/Repos/dotfiles --terminals=ghostty,rex --addons=tmux,lsd --agents=claude-code --yes`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		flags := interviewFlags(cmd, initFlags)
@@ -98,6 +99,8 @@ func registerInterviewFlags(cmd *cobra.Command, flags *wizard.Flags) {
 	cmd.Flags().StringVar(&flags.ReposDir, "repos-dir", "",
 		"directory your repositories live in (default ~/Repos)")
 	cmd.Flags().StringVar(&flags.Description, "description", "", "short description of the profile")
+	cmd.Flags().StringSliceVar(&flags.Terminals, "terminals", nil,
+		"terminal emulators: ghostty,rex (default ghostty; empty for none)")
 	cmd.Flags().StringSliceVar(&flags.AddOns, "addons", nil,
 		"optional add-ons: nvim,btop,kubernetes,lazygit,lsd,tmux,yazi")
 	cmd.Flags().StringSliceVar(&flags.Agents, "agents", nil,
@@ -126,7 +129,7 @@ func registerInterviewFlags(cmd *cobra.Command, flags *wizard.Flags) {
 	cmd.Flags().StringSliceVar(&flags.MacOSDefaults, "macos-defaults", nil,
 		"macOS defaults groups to apply (see the wizard picklist; empty for none)")
 	cmd.Flags().StringSliceVar(&flags.DockApps, "dock-apps", nil,
-		"optional apps the dock defaults group pins: ghostty,claude-code,codex (empty for none)")
+		"optional apps the dock defaults group pins: ghostty,rex,claude-code,codex (empty for none)")
 	cmd.Flags().BoolVar(&flags.PIV, "piv", false, "require smart-card (PIV) login system-wide")
 	cmd.Flags().BoolVar(&flags.SkipKeys, "skip-keys", false, "skip hardware key enrollment")
 	cmd.Flags().StringVar(&flags.OnConflict, "on-conflict", "backup",
@@ -248,6 +251,11 @@ func runInit(ctx context.Context, ios cli.IOStreams, flags wizard.Flags) error {
 	}
 
 	macos.FinishSelections(ctx, ios, runner, answers.MacOSDefaults, answers.PIV)
+
+	if slices.Contains(answers.EffectiveTerminals(), scaffold.TerminalRex) {
+		tui.Infof(ios, "Rex: turn on Remote Control in Rex's General settings, then run dotty rex setup "+
+			"to install its terminfo and ssh guard and apply the cyberdream themes.")
+	}
 
 	tui.Infof(ios, "Next: cd %s && git commit -m %q, then restart your terminal.", repo, "chore: initial dotfiles")
 	return nil

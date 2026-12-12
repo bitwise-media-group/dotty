@@ -28,7 +28,6 @@
 
 "brew-cask:font-iosevka-nerd-font" = "latest"
 "brew-cask:font-symbols-only-nerd-font" = "latest"
-"brew-cask:ghostty" = { version = "latest", os = "macos" }
 
 # The brewed zsh is the login shell; mise adds it to /etc/shells and runs chsh.
 # The Homebrew prefix is the one for the OS and architecture init ran on.

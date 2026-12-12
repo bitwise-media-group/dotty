@@ -305,10 +305,13 @@ func Unfold(a Answers) ([]string, error) {
 }
 
 // selected resolves the answers to manifest components, rejecting unknown
-// names so a typoed --addons or --macos-defaults flag fails instead of
+// names so a typoed --terminals, --addons or --macos-defaults flag fails instead of
 // silently thinning the repo.
 func selected(a Answers) ([]Component, error) {
 	ids := []string{"core"}
+	for _, n := range a.EffectiveTerminals() {
+		ids = append(ids, "terminal:"+n)
+	}
 	for _, n := range a.AddOns {
 		ids = append(ids, "addon:"+n)
 	}

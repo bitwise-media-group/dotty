@@ -49,10 +49,14 @@ type Answers struct {
 	// ReposDir and Repo are stored portably so answers travel across
 	// machines with different homes: ReposDir folds a home prefix to ~, and
 	// Repo is relative to ReposDir (absolute only when outside it).
-	ReposDir string   `json:"reposDir"`
-	Repo     string   `json:"repo"`
-	AddOns   []string `json:"addons,omitzero"`
-	Agents   []string `json:"agents,omitzero"`
+	ReposDir string `json:"reposDir"`
+	Repo     string `json:"repo"`
+	// Terminals are the terminal emulators the profile installs and
+	// configures (ghostty, rex). A document that predates the question reads
+	// as ghostty alone — the terminal every earlier profile had in core.
+	Terminals []string `json:"terminals,omitzero"`
+	AddOns    []string `json:"addons,omitzero"`
+	Agents    []string `json:"agents,omitzero"`
 	// ImportPackages seeds the profile's packages from the Homebrew formulae
 	// installed on the machine. It was dumpBrews before packages moved to
 	// mise; readAnswers still honours the old key.
@@ -70,7 +74,7 @@ type Answers struct {
 	HushLogin bool `json:"hushLogin"`
 
 	MacOSDefaults []string `json:"macosDefaults,omitzero"`
-	// DockApps picks which of the optional apps (ghostty, claude-code,
+	// DockApps picks which of the optional apps (ghostty, rex, claude-code,
 	// codex — the agents' desktop apps go by the agent's id) the dock
 	// defaults group pins. nil, never asked, pins every eligible one.
 	DockApps []string `json:"dockApps,omitzero"`
@@ -122,6 +126,7 @@ func SaveAnswers(profileDir string, a Answers) error {
 type AnswerKeys struct {
 	ReposDir          bool
 	Repo              bool
+	Terminals         bool
 	AddOns            bool
 	Agents            bool
 	ImportPackages    bool
@@ -147,6 +152,7 @@ func answerKeys(raw map[string]json.RawMessage) AnswerKeys {
 	return AnswerKeys{
 		ReposDir:          has("reposDir"),
 		Repo:              has("repo"),
+		Terminals:         has("terminals"),
 		AddOns:            has("addons"),
 		Agents:            has("agents"),
 		ImportPackages:    has("importPackages") || has(legacyImportKey),
@@ -203,7 +209,8 @@ const legacyImportKey = "dumpBrews"
 // readAnswers parses one answers document. A document from before packages
 // moved to mise answers the import question under the legacy key; its value
 // carries over. One that predates the hush-login question takes its
-// default, on.
+// default, on; one that predates the terminals question keeps Ghostty, which
+// core installed before terminals became a choice.
 func readAnswers(path string) (Answers, AnswerKeys, error) {
 	var a Answers
 	data, err := os.ReadFile(path)
@@ -226,8 +233,38 @@ func readAnswers(path string) (Answers, AnswerKeys, error) {
 	if !keys.HushLogin {
 		a.HushLogin = true
 	}
+	if !keys.Terminals {
+		a.Terminals = []string{DefaultTerminal}
+	}
 	a.AddOns = CanonicalAddOns(a.AddOns)
 	return a, keys, nil
+}
+
+// DefaultTerminal is the terminal a profile gets when the terminals question
+// was never answered.
+const DefaultTerminal = "ghostty"
+
+// Terminal emulator ids as Answers.Terminals stores them.
+const (
+	TerminalGhostty = "ghostty"
+	TerminalRex     = "rex"
+)
+
+// macOS bundle identifiers of the terminals, for the default-terminal
+// group's Launch Services handlers.
+const (
+	ghosttyBundleID = "com.mitchellh.ghostty"
+	rexBundleID     = "com.superlogical.rex"
+)
+
+// EffectiveTerminals resolves the terminals a set of answers installs: the
+// stored pick, or the default when the question was never asked (nil). An
+// answered-empty pick stays empty — a headless profile installs none.
+func (a Answers) EffectiveTerminals() []string {
+	if a.Terminals == nil {
+		return []string{DefaultTerminal}
+	}
+	return a.Terminals
 }
 
 // renamedAddOns maps retired add-on names onto the add-ons that replaced
@@ -320,6 +357,20 @@ type Vars struct {
 	// two agents (OpenClaude renders Claude Code's settings.json).
 	Agent string
 
+	// HasGhostty and HasRex report the selected terminals; HasTmux the tmux
+	// add-on.
+	HasGhostty bool
+	HasRex     bool
+	HasTmux    bool
+	// Multiplexer is the backend `dotty session new` uses outside both Rex
+	// and tmux: rex when Rex is selected, tmux when only the tmux add-on is,
+	// empty when neither.
+	Multiplexer string
+	// DefaultTerminalApp is the bundle id the default-terminal group hands
+	// scripts and executables to: Ghostty's when selected, else Rex's, else
+	// empty (no handler changes).
+	DefaultTerminalApp string
+
 	HasNvim       bool
 	HasLsd        bool
 	HasYazi       bool
@@ -329,10 +380,11 @@ type Vars struct {
 	HasGrok       bool
 	HasPi         bool
 
-	// DockGhostty, DockClaude and DockChatGPT pin the optional apps in the
-	// dock defaults group's fragment. An agent's app needs the agent
-	// selected, so a stale pick drops out with its agent.
+	// DockGhostty, DockRex, DockClaude and DockChatGPT pin the optional apps
+	// in the dock defaults group's fragment. A terminal's or agent's app needs
+	// it selected, so a stale pick drops out with its terminal or agent.
 	DockGhostty bool
+	DockRex     bool
 	DockClaude  bool
 	DockChatGPT bool
 
@@ -375,6 +427,7 @@ func NewVars(a Answers, home, dotfilesDir string) Vars {
 		SecurityKeys:  a.SecurityKeys,
 		Harden:        a.Harden,
 		Marketplace:   a.Marketplace,
+		HasTmux:       slices.Contains(a.AddOns, "tmux"),
 		HasNvim:       slices.Contains(a.AddOns, "nvim"),
 		HasLsd:        slices.Contains(a.AddOns, "lsd"),
 		HasYazi:       slices.Contains(a.AddOns, "yazi"),
@@ -387,8 +440,24 @@ func NewVars(a Answers, home, dotfilesDir string) Vars {
 	if a.LockfilePlatforms != nil {
 		v.LockfilePlatforms = mise.PlatformsTOML(a.LockfilePlatforms)
 	}
+	terminals := a.EffectiveTerminals()
+	v.HasGhostty = slices.Contains(terminals, TerminalGhostty)
+	v.HasRex = slices.Contains(terminals, TerminalRex)
+	switch {
+	case v.HasRex:
+		v.Multiplexer = TerminalRex
+	case v.HasTmux:
+		v.Multiplexer = "tmux"
+	}
+	switch {
+	case v.HasGhostty:
+		v.DefaultTerminalApp = ghosttyBundleID
+	case v.HasRex:
+		v.DefaultTerminalApp = rexBundleID
+	}
 	dock := func(app string) bool { return a.DockApps == nil || slices.Contains(a.DockApps, app) }
-	v.DockGhostty = dock("ghostty")
+	v.DockGhostty = v.HasGhostty && dock(TerminalGhostty)
+	v.DockRex = v.HasRex && dock(TerminalRex)
 	v.DockClaude = v.HasClaude && dock("claude-code")
 	v.DockChatGPT = v.HasCodex && dock("codex")
 	v.Worktrees = a.Worktrees

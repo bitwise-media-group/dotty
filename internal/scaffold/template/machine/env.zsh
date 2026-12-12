@@ -10,6 +10,12 @@ export REPOS_DIR="{{.ReposDirShell}}"
 # root — the default — or a directory name inside each repository. dotty git
 # worktree and the nvim session picker read this.
 export DOTTY_WORKTREES="{{.Worktrees}}"
+{{- if .Multiplexer }}
+
+# The backend `dotty session new` (sts) builds dev sessions with when run
+# outside both Rex and tmux; inside either, the one you are in wins.
+export DOTTY_MULTIPLEXER="{{.Multiplexer}}"
+{{- end }}
 {{- if .HasNvim }}
 export EDITOR=nvim
 {{- end }}

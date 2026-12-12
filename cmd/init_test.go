@@ -148,6 +148,55 @@ func TestInitInstallsProfile(t *testing.T) {
 	}
 }
 
+// TestInitTerminals pins --terminals end to end: a Rex-only profile stores
+// the pick, renders Rex's config without Ghostty's, links ~/.config/rex as a
+// real directory (Rex writes runtime files beside init.lua), and exports rex
+// as the session multiplexer; a re-run without the flag keeps the pick.
+func TestInitTerminals(t *testing.T) {
+	home := initEnv(t)
+	initFlags = wizard.Flags{}
+	t.Cleanup(func() { initFlags = wizard.Flags{} })
+	repo := filepath.Join(home, "Repos", "dotfiles")
+	args := []string{"init", "--repo=" + repo, "--repos-dir=" + filepath.Join(home, "Repos"),
+		"--profile-name=testbox", "--yes", "--skip-font", "--skip-git", "--skip-install"}
+	if err := execDotty(t, slices.Concat(args, []string{"--terminals=rex"})...); err != nil {
+		t.Fatalf("init: %v", err)
+	}
+
+	profileDir := filepath.Join(home, ".config", "dotty", "testbox")
+	assert := func(when string) {
+		t.Helper()
+		answers, err := scaffold.LoadAnswers(profileDir)
+		if err != nil || !slices.Equal(answers.Terminals, []string{"rex"}) {
+			t.Errorf("%s: terminals = %v, %v; want [rex]", when, answers.Terminals, err)
+		}
+		if _, err := os.Stat(filepath.Join(repo, "home", ".config", "rex", "init.lua")); err != nil {
+			t.Errorf("%s: rex init.lua not rendered: %v", when, err)
+		}
+		if _, err := os.Stat(filepath.Join(repo, "home", ".config", "ghostty")); err == nil {
+			t.Errorf("%s: unselected ghostty config was rendered", when)
+		}
+		info, err := os.Lstat(filepath.Join(home, ".config", "rex"))
+		if err != nil || !info.IsDir() {
+			t.Errorf("%s: ~/.config/rex is not a real directory: %v", when, err)
+		}
+		if _, err := os.Stat(filepath.Join(home, ".config", "rex", "init.lua")); err != nil {
+			t.Errorf("%s: ~/.config/rex/init.lua not linked: %v", when, err)
+		}
+		env, err := os.ReadFile(filepath.Join(profileDir, "env.zsh"))
+		if err != nil || !strings.Contains(string(env), `export DOTTY_MULTIPLEXER="rex"`) {
+			t.Errorf("%s: env.zsh does not export rex as the multiplexer: %v\n%s", when, err, env)
+		}
+	}
+	assert("first run")
+
+	initFlags = wizard.Flags{}
+	if err := execDotty(t, args...); err != nil {
+		t.Fatalf("re-run: %v", err)
+	}
+	assert("re-run")
+}
+
 // assertRepoAndProfile checks the rendered repository and the repo-hosted
 // profile after the TestInitEndToEnd init run.
 func assertRepoAndProfile(t *testing.T, home, repo string) {

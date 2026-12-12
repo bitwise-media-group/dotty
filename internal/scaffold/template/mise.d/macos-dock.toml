@@ -22,6 +22,9 @@ apps = [
 {{- if .DockGhostty}}
   "/Applications/Ghostty.app",
 {{- end}}
+{{- if .DockRex}}
+  "/Applications/Rex.app",
+{{- end}}
 {{- if .DockClaude}}
   "/Applications/Claude.app",
 {{- end}}

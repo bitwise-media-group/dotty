@@ -20,6 +20,7 @@ func everything() Answers {
 	return Answers{
 		ProfileName:  "test",
 		ReposDir:     "/repos",
+		Terminals:    []string{"ghostty", "rex"},
 		AddOns:       []string{"nvim", "btop", "kubernetes", "lazygit", "lsd", "tmux", "yazi"},
 		Agents:       []string{"claude-code", "codex", "opencode", "antigravity", "grok", "openclaude", "pi"},
 		SecurityKeys: true,
@@ -725,6 +726,12 @@ func TestAnswerKeysAbsentInLegacyDocument(t *testing.T) {
 	}
 	if !slices.Equal(got.AddOns, []string{"tmux"}) {
 		t.Errorf("answers not loaded alongside keys: %+v", got)
+	}
+	// Ghostty was core before terminals became a question, so a document
+	// that predates it keeps Ghostty while still reporting it unanswered.
+	if keys.Terminals || !slices.Equal(got.Terminals, []string{"ghostty"}) {
+		t.Errorf("legacy document: Terminals = %v (answered %v), want [ghostty] (unanswered)",
+			got.Terminals, keys.Terminals)
 	}
 	// Hush login defaults on, so a document that predates the question reads
 	// as yes while still reporting it unanswered.
