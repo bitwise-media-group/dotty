@@ -28,13 +28,14 @@ dotty init --terminals=ghostty,rex  # both
 The `terminal:rex` component installs the `rex-app@snapshot` cask (which links
 the `rex` CLI into Homebrew's bin), renders `~/.config/rex/init.lua` and the
 cyberdream themes under `~/.config/rex/themes/`, and links the compiled
-`xterm-rex` terminfo entry into `~/.terminfo`. `~/.config/rex` stays a real directory,
-because Rex writes runtime files (its ssh guard) beside `init.lua`. With
-[security keys](../getting-started/signing.md) on, dotty owns `~/.ssh/config`,
-so it includes Rex's guard (`~/.config/rex/ssh_config`) at the top itself. The
-include names the guard by absolute path, since `rex terminfo setup` finds it by
-reading the file and expands neither `~` nor relative paths, so the ssh config
-renders per profile. Profiles from before the question keep Ghostty.
+`xterm-rex` terminfo entry into `~/.terminfo`. `~/.config/rex` stays a real
+directory, because Rex writes runtime files (its ssh guard) beside `init.lua`.
+With [security keys](../getting-started/signing.md) on, dotty owns
+`~/.ssh/config`, so it includes Rex's guard (`~/.config/rex/ssh_config`) at the
+top itself. The include names the guard by absolute path, since
+`rex terminfo setup` finds it by reading the file and expands neither `~` nor
+relative paths, so the ssh config renders per profile. Profiles from before the
+question keep Ghostty.
 
 The snapshot cask follows Rex's snapshot channel, which matches the Lua API
 documented at [superlogical.com/rex/docs](https://www.superlogical.com/rex/docs)
@@ -90,8 +91,8 @@ Pressing ++ctrl+a++ twice sends a real ++ctrl+a++ to the terminal.
 | ++backspace++ or ++f++        | Close the session                         |
 | ++shift+enter++ _(root)_      | Sends ++ctrl+j++, the agents' newline key |
 
-The resize and zoom keys repeat the way tmux's `bind -r` does: after
-++ctrl+a++ ++j++, a bare ++j++ resizes again until half a second (tmux's default
+The resize and zoom keys repeat the way tmux's `bind -r` does: after ++ctrl+a++
+++j++, a bare ++j++ resizes again until half a second (tmux's default
 `repeat-time`) passes without a press. Rex has no key timer, so each press
 enters a non-exclusive `resize` mode and starts a detached sleep that leaves it
 through `rex do client.mode.exit_all` unless a newer press came first. Every
@@ -127,7 +128,8 @@ macOS defaults stay.
 ++ctrl+a++ then ++shift++ plus a letter opens an agent in a new tab at the
 focused pane's directory, the same letters as tmux, and switches to that tab.
 ++ctrl+a++ then ++alt+shift++ plus the letter opens it with its OS sandbox off,
-and its tab label keeps a warning glyph; permission prompts still apply (see [Agent sandboxing](agent-sandboxing.md)).
+and its tab label keeps a warning glyph; permission prompts still apply (see
+[Agent sandboxing](agent-sandboxing.md)).
 
 | Letter | Agent       | Without the sandbox                                 |
 | ------ | ----------- | --------------------------------------------------- |
@@ -157,9 +159,9 @@ repository and builds its dev session in Rex when run inside a Rex terminal:
 Each tab starts labelled with the repository (`claude · dotty`) until the
 [tab labeller](#tab-labels) renames it; the session's own label already names
 the repository. Labels carry no program glyph: Rex draws each program's own icon
-beside the label. Running it again for the same repository switches to the existing
-session instead of building another; the switch is a client action, so it needs
-Remote Control on.
+beside the label. Running it again for the same repository switches to the
+existing session instead of building another; the switch is a client action, so
+it needs Remote Control on.
 
 The backend is whichever multiplexer you are in (tmux, even inside a Rex
 terminal, else Rex), then `$DOTTY_MULTIPLEXER`, then tmux.
