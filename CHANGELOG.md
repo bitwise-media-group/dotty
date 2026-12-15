@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.6.0](https://github.com/bitwise-media-group/dotty/compare/v0.5.2...v0.6.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* **scaffold:** rex-app@snapshot conflicts with rex-app. Machines with the stable cask must run `brew uninstall --cask rex-app` before the next bootstrap, since dotty doesn't uninstall packages.
+
+### Features
+
+* **rex:** add rex setup for terminfo and the cyberdream themes ([4a2b188](https://github.com/bitwise-media-group/dotty/commit/4a2b188d3ff832f8b1d204cad6d0f96feae0977b))
+* **rex:** report codex status through rex program status ([5f0691c](https://github.com/bitwise-media-group/dotty/commit/5f0691cc022a365d31411ef0e3f025665045b852))
+* **scaffold:** add terminal selection with rex ([31a6003](https://github.com/bitwise-media-group/dotty/commit/31a6003e3a86b547aa7e1465089a4cb35849c206))
+* **scaffold:** install rex from the snapshot cask ([5392fb6](https://github.com/bitwise-media-group/dotty/commit/5392fb6e156608730c04a68c3e5dd46dda1c63dd))
+* **scaffold:** tmux-style rex resize repeat, tab digits and tab labels ([cd311b0](https://github.com/bitwise-media-group/dotty/commit/cd311b0e2a708f5e1acf665374cc411cd73f9def))
+* **session:** add backend-neutral session new ([9106fbb](https://github.com/bitwise-media-group/dotty/commit/9106fbb6063806fdc14f22fde682d33b27b15bc7))
+
+
+### Bug Fixes
+
+* **deps:** update bitwise-media-group/github-workflows action to v8.5.0 ([#269](https://github.com/bitwise-media-group/dotty/issues/269)) ([ee39a58](https://github.com/bitwise-media-group/dotty/commit/ee39a58c061e03130f7129a8aef9e3a001c2e975))
+* **deps:** update bitwise-media-group/github-workflows action to v8.5.1 ([#279](https://github.com/bitwise-media-group/dotty/issues/279)) ([d3f4a60](https://github.com/bitwise-media-group/dotty/commit/d3f4a6040778d5e22f672793d633f9a2c6ba34d4))
+* **deps:** update module charm.land/bubbles/v2 to v2.2.2 ([#267](https://github.com/bitwise-media-group/dotty/issues/267)) ([343dde0](https://github.com/bitwise-media-group/dotty/commit/343dde0af69ed1f4bf7ebfe79c9af966752836b3))
+* **deps:** update module charm.land/bubbletea/v2 to v2.1.2 ([#264](https://github.com/bitwise-media-group/dotty/issues/264)) ([a68ec88](https://github.com/bitwise-media-group/dotty/commit/a68ec8876b9eefa01fff472d3007544710087674))
+* **deps:** update module charm.land/bubbletea/v2 to v2.1.3 ([#271](https://github.com/bitwise-media-group/dotty/issues/271)) ([a3cbb21](https://github.com/bitwise-media-group/dotty/commit/a3cbb21dc3a21c55190b7cea2f8dad0f367d7a9f))
+* **deps:** update module charm.land/bubbletea/v2 to v2.2.0 ([#275](https://github.com/bitwise-media-group/dotty/issues/275)) ([6d4c219](https://github.com/bitwise-media-group/dotty/commit/6d4c219f81279813d9084637260ddd4a8cf4c99d))
+* **deps:** update module charm.land/bubbletea/v2 to v2.3.0 ([#281](https://github.com/bitwise-media-group/dotty/issues/281)) ([b1ea03c](https://github.com/bitwise-media-group/dotty/commit/b1ea03c2a4b7e1a8b39d5dda84ee22e3fc39c140))
+* **deps:** update module github.com/charmbracelet/x/ansi to v0.11.10 ([#266](https://github.com/bitwise-media-group/dotty/issues/266)) ([2d42ea1](https://github.com/bitwise-media-group/dotty/commit/2d42ea119662dbfb1066be8f360d6fd145c47b3b))
+* **deps:** update module golang.org/x/term to v0.49.0 ([#282](https://github.com/bitwise-media-group/dotty/issues/282)) ([9eb156c](https://github.com/bitwise-media-group/dotty/commit/9eb156ca60425041e603375b2394d70c1ef099cb))
+* **linker:** drop mise dotfile entries whose source moved ([fd0a6e2](https://github.com/bitwise-media-group/dotty/commit/fd0a6e29b1256565a02b729de38c21139ab9ac8e))
+* **rex:** reach the app's server and get rex terminfo setup working ([f321ba5](https://github.com/bitwise-media-group/dotty/commit/f321ba5ea5bc18949951edf65ebc97a438976a51))
+* **scaffold:** enable the ghostty nvim plugin only when Ghostty is installed ([8949edb](https://github.com/bitwise-media-group/dotty/commit/8949edb5c15be0d474d102f816d3b3da5321f9c1))
+* **scaffold:** launch grok with --trust and focus new agent tabs in rex ([0d9ad63](https://github.com/bitwise-media-group/dotty/commit/0d9ad6376b1ed913da2457ab37220c7bf3abf41f))
+
 ## [0.5.2](https://github.com/bitwise-media-group/dotty/compare/v0.5.1...v0.5.2) (2026-11-20)
 
 
