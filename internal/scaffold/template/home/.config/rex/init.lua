@@ -130,11 +130,13 @@ rex.bind("shift+enter", "pane.send_key", { key = "ctrl+j" })
 -- label starts as `dotty session new`'s "<agent> · <directory>", plus a
 -- warning glyph when unsandboxed, until tab-labels.lua (below) renames it and
 -- keeps the glyph. Rex draws each program's own icon beside the label, so the
--- label carries none.
+-- label carries none. args go on every launch: grok's sandbox profile makes
+-- its trust store read-only, so a trust prompt answered inside the session is
+-- forgotten, while --trust records the folder before the sandbox starts.
 local agents = {
   { key = "c", bin = "claude", unsandboxed = { "--settings", '{"sandbox":{"enabled":false}}' } },
   { key = "x", bin = "codex", unsandboxed = { "--sandbox", "danger-full-access" } },
-  { key = "g", bin = "grok", unsandboxed = { "--sandbox", "off" } },
+  { key = "g", bin = "grok", args = { "--trust" }, unsandboxed = { "--sandbox", "off" } },
   { key = "o", bin = "opencode" },
   { key = "p", bin = "pi", unsandboxed = { "--no-sandbox" } },
   -- OpenClaude manages provider/subscription selection inside the session.
@@ -182,6 +184,10 @@ local function focused_cwd(ctx)
   return nil
 end
 
+-- $0 client, $1 session, $2 window: shows the window in the app.
+local select_window = 'PATH="$PATH:' .. rex_path .. '"; '
+  .. 'exec rex -C "$0" do session.select session_id="$1" window_id="$2"'
+
 local function basename(path)
   return path:gsub("/+$", ""):match("[^/]+$") or path
 end
@@ -190,6 +196,9 @@ local function open_agent(agent, sandboxed)
   return function(ctx)
     local cwd = focused_cwd(ctx)
     local argv = { "/bin/sh", "-c", launcher, agent.bin }
+    for _, arg in ipairs(agent.args or {}) do
+      argv[#argv + 1] = arg
+    end
     local label = agent.bin
     if cwd then
       label = label .. " · " .. basename(cwd)
@@ -208,12 +217,16 @@ local function open_agent(agent, sandboxed)
       }),
     })
     -- The new window becomes the session's active one, but the app keeps
-    -- showing the tab it was on until told to switch.
-    if window and window.window_id and ctx and ctx.session_id then
-      rex.client.perform({
-        action = "session.select",
-        args = { session_id = ctx.session_id, window_id = window.window_id },
-      })
+    -- showing the tab it was on until told to switch. A session.select
+    -- queued with rex.client.queue reaches the app with this action's reply,
+    -- before the app has heard of the window, and is dropped; client.tab.goto
+    -- counts tabs across every session. So a detached rex CLI selects the
+    -- window once this action has returned.
+    if window and window.window_id and ctx and ctx.client_id and ctx.session_id then
+      rex.exec.start(
+        { "/bin/sh", "-c", select_window, ctx.client_id, ctx.session_id, window.window_id },
+        { detach = true, stdout = false, stderr = false }
+      )
     end
   end
 end

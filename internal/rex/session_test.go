@@ -86,7 +86,7 @@ func TestNewSession(t *testing.T) {
 		{"rex", "window", "new", "-s", "session:01", "claude · dotty", "--cwd", "/repo/dotty",
 			"--focus=false", "--", "/opt/homebrew/bin/claude"},
 		{"rex", "window", "new", "-s", "session:01", "grok · dotty", "--cwd", "/repo/dotty",
-			"--focus=false", "--", "/opt/homebrew/bin/grok"},
+			"--focus=false", "--", "/opt/homebrew/bin/grok", "--trust"},
 		{"rex", "window", "new", "-s", "session:01", "pi · dotty", "--cwd", "/repo/dotty",
 			"--focus=false", "--", "/opt/homebrew/bin/pi"},
 	})

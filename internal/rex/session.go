@@ -116,8 +116,11 @@ func NewSession(ctx context.Context, r Runner, label, dir, editor string, editor
 		if err != nil {
 			continue // agent not installed
 		}
-		_, _ = r.Output(ctx, Bin, "window", "new", "-s", id, devsession.Label(a.Bin, dir),
-			"--cwd", dir, "--focus=false", "--", path)
+		argv := slices.Concat(
+			[]string{"window", "new", "-s", id, devsession.Label(a.Bin, dir), "--cwd", dir, "--focus=false", "--", path},
+			a.Args,
+		)
+		_, _ = r.Output(ctx, Bin, argv...)
 	}
 	return id, nil
 }

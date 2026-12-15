@@ -72,7 +72,10 @@ func NewSession(ctx context.Context, r SessionRunner, name, dir, editor string, 
 		if err != nil {
 			continue // agent not installed
 		}
-		argv := []string{"new-window", "-a", "-d", "-t", window, "-c", dir, "-n", a.Window(), path}
+		argv := slices.Concat(
+			[]string{"new-window", "-a", "-d", "-t", window, "-c", dir, "-n", a.Window(), path},
+			a.Args,
+		)
 		_, _ = r.Output(ctx, "tmux", argv...)
 	}
 	_, _ = r.Output(ctx, "tmux", "new-window", "-a", "-d", "-t", window, "-n", devsession.ShellGlyph+"  zsh", "-c", dir)
