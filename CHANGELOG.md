@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1](https://github.com/bitwise-media-group/dotty/compare/v0.6.0...v0.6.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **deps:** update module charm.land/bubbletea/v2 to v2.4.0 ([#293](https://github.com/bitwise-media-group/dotty/issues/293)) ([46cd66f](https://github.com/bitwise-media-group/dotty/commit/46cd66f1749349ef05ba6d16da94dbf966e4d9a6))
+* **deps:** update module charm.land/bubbletea/v2 to v2.4.1 ([#295](https://github.com/bitwise-media-group/dotty/issues/295)) ([9c4d38e](https://github.com/bitwise-media-group/dotty/commit/9c4d38e804a1c3c6696ef3eebbbda2c792c971d1))
+
 ## [0.6.0](https://github.com/bitwise-media-group/dotty/compare/v0.5.2...v0.6.0) (2026-12-15)
 
 
