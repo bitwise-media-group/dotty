@@ -17,9 +17,11 @@ import (
 
 // Layer is one branch in a stack, ordered bottom (nearest trunk) to tip.
 type Layer struct {
-	Branch    string
-	PR        int    // 0 if none
-	TitleSHA  string // commit chosen for PR title/body; empty if unset
+	Branch string
+	PR     int // 0 if none
+	// TitleSHA is the commit chosen for the PR title and body, or
+	// SummaryTitleSHA for all of them; empty if unset.
+	TitleSHA  string
 	TitleHint string // cached subject for status/viz; may be stale
 }
 

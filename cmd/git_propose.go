@@ -83,12 +83,16 @@ a lower layer gained commits, you are prompted to rebase + resign, as
 ` + "`dotty git sync`" + ` does.
 
 Each PR body includes a stack map with links. For multi-commit layers you pick
-which commit supplies the title and description. A stacked layer owns its PR's
-title and body: both are rewritten from that commit on every run, so change a
-description by amending the commit, not by editing the PR on GitHub. A layer
-whose PR dotty does not know about — opened by hand, or before the branch
-joined a stack — adopts the open PR for that branch instead of colliding with
-it, and that PR is dotty's from then on.
+what supplies the title and description: a summary of all the commits, or one
+of them. The summary takes its title from the most significant commit (the
+first breaking change, else the first feat, else the first fix, else the
+oldest) and its body from every commit body, oldest first, without trailers.
+
+A stacked layer owns its PR's title and body: both are rewritten from its
+commits on every run, so change a description by amending a commit, not by
+editing the PR on GitHub. A layer whose PR dotty does not know about — opened
+by hand, or before the branch joined a stack — adopts the open PR for that
+branch instead of colliding with it, and that PR is dotty's from then on.
 
 With --auto-merge=<merge|rebase|squash>, each proposed PR is flagged to merge
 automatically with that method once its requirements pass. If the repository
@@ -241,26 +245,14 @@ default via git configuration: ` + "`git config set dotty.propose.browse true`" 
 					"or run `dotty git sync` if its pull request has landed", layer.Branch)
 			}
 
-			var chosen git.Commit
-			if len(commits) == 1 {
-				chosen = commits[0]
-			} else {
-				opts := make([]tui.Option, len(commits))
-				for j, c := range commits {
-					short := c.SHA[:min(len(c.SHA), 7)]
-					opts[j] = tui.Option{
-						Label: fmt.Sprintf("%s %s", short, c.Subject),
-						Value: c.SHA,
-					}
-				}
-				sha, err := tui.FuzzySelect(ios,
-					fmt.Sprintf("PR title/body commit for %s", layer.Branch), opts)
+			chosen := commits[0]
+			if len(commits) > 1 {
+				value, err := tui.FuzzySelect(ios,
+					fmt.Sprintf("PR title/body for %s", layer.Branch), titleOptions(commits))
 				if err != nil {
 					return err
 				}
-				if j := slices.IndexFunc(commits, func(c git.Commit) bool { return c.SHA == sha }); j >= 0 {
-					chosen = commits[j]
-				}
+				chosen = titleChoice(commits, value)
 			}
 
 			layer.TitleSHA = chosen.SHA
@@ -367,6 +359,34 @@ default via git configuration: ` + "`git config set dotty.propose.browse true`" 
 		}
 		return nil
 	},
+}
+
+// titleOptions lists what can supply a multi-commit layer's PR title and
+// body: a summary of every commit, preselected, or any single one.
+func titleOptions(commits []git.Commit) []tui.Option {
+	opts := make([]tui.Option, 0, len(commits)+1)
+	opts = append(opts, tui.Option{
+		Label:    fmt.Sprintf("Summarise all %d commits", len(commits)),
+		Value:    git.SummaryTitleSHA,
+		Selected: true,
+	})
+	for _, c := range commits {
+		opts = append(opts, tui.Option{Label: commitLabel(c), Value: c.SHA})
+	}
+	return opts
+}
+
+// titleChoice resolves a titleOptions value back to the text it stands for.
+func titleChoice(commits []git.Commit, value string) git.Commit {
+	if i := slices.IndexFunc(commits, func(c git.Commit) bool { return c.SHA == value }); i >= 0 {
+		return commits[i]
+	}
+	return git.SummariseCommits(commits)
+}
+
+// commitLabel is a commit's picklist row.
+func commitLabel(c git.Commit) string {
+	return c.SHA[:min(len(c.SHA), 7)] + " " + c.Subject
 }
 
 // adoptCurrentBranch gives a branch with no recorded lineage a stack to

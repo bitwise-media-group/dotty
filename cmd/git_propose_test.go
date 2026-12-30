@@ -46,6 +46,7 @@ func TestLayerTitleCommit(t *testing.T) {
 		logErr   error
 		titleSHA string
 		want     string // wanted subject; empty means no commit resolves
+		wantBody string // checked when set
 		wantSpec string
 	}{
 		{
@@ -59,6 +60,13 @@ func TestLayerTitleCommit(t *testing.T) {
 			commits:  []git.Commit{one, two},
 			titleSHA: "bbbbbbb",
 			want:     "feat: second",
+		},
+		{
+			name:     "the summary is rebuilt from every commit",
+			commits:  []git.Commit{one, two},
+			titleSHA: git.SummaryTitleSHA,
+			want:     "feat: only",
+			wantBody: "sole body\n\nsecond body",
 		},
 		{
 			name:    "a multi-commit layer with no nomination does not resolve",
@@ -89,11 +97,40 @@ func TestLayerTitleCommit(t *testing.T) {
 			if ok && got.Subject != c.want {
 				t.Errorf("layerTitleCommit() subject = %q, want %q", got.Subject, c.want)
 			}
+			if c.wantBody != "" && got.Body != c.wantBody {
+				t.Errorf("layerTitleCommit() body = %q, want %q", got.Body, c.wantBody)
+			}
 			// The exclusive lower bound is the layer below, not trunk.
 			if c.wantSpec != "" && fake.spec != c.wantSpec {
 				t.Errorf("logged %q, want %q", fake.spec, c.wantSpec)
 			}
 		})
+	}
+}
+
+// Whatever the picklist returns is stored as the layer's TitleSHA, and the
+// refresh that follows must rebuild the same text from it.
+func TestTitleOptionsRoundTrip(t *testing.T) {
+	commits := []git.Commit{
+		{SHA: "aaaaaaaaaaaa", Subject: "fix: first", Body: "first body"},
+		{SHA: "bbbbbbbbbbbb", Subject: "feat: second", Body: "second body"},
+	}
+	opts := titleOptions(commits)
+	if len(opts) != 3 || !opts[0].Selected || opts[0].Label != "Summarise all 2 commits" {
+		t.Fatalf("titleOptions() = %+v, want the summary first and preselected", opts)
+	}
+	wantSubjects := []string{"feat: second", "fix: first", "feat: second"}
+	for i, o := range opts {
+		chosen := titleChoice(commits, o.Value)
+		if chosen.Subject != wantSubjects[i] {
+			t.Errorf("titleChoice(%q) subject = %q, want %q", o.Value, chosen.Subject, wantSubjects[i])
+		}
+		s := git.Stack{ID: "s1", Layers: []git.Layer{{Branch: "feat-a", TitleSHA: chosen.SHA}}}
+		got, ok := layerTitleCommit(context.Background(), &fakeLayerLog{commits: commits}, s, 0,
+			git.Trunk{Remote: "origin", Branch: "main"})
+		if !ok || got != chosen {
+			t.Errorf("layerTitleCommit() = %+v, %v, want %+v", got, ok, chosen)
+		}
 	}
 }
 

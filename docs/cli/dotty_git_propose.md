@@ -23,12 +23,16 @@ a lower layer gained commits, you are prompted to rebase + resign, as
 `dotty git sync` does.
 
 Each PR body includes a stack map with links. For multi-commit layers you pick
-which commit supplies the title and description. A stacked layer owns its PR's
-title and body: both are rewritten from that commit on every run, so change a
-description by amending the commit, not by editing the PR on GitHub. A layer
-whose PR dotty does not know about — opened by hand, or before the branch
-joined a stack — adopts the open PR for that branch instead of colliding with
-it, and that PR is dotty's from then on.
+what supplies the title and description: a summary of all the commits, or one
+of them. The summary takes its title from the most significant commit (the
+first breaking change, else the first feat, else the first fix, else the
+oldest) and its body from every commit body, oldest first, without trailers.
+
+A stacked layer owns its PR's title and body: both are rewritten from its
+commits on every run, so change a description by amending a commit, not by
+editing the PR on GitHub. A layer whose PR dotty does not know about — opened
+by hand, or before the branch joined a stack — adopts the open PR for that
+branch instead of colliding with it, and that PR is dotty's from then on.
 
 With --auto-merge=<merge|rebase|squash>, each proposed PR is flagged to merge
 automatically with that method once its requirements pass. If the repository

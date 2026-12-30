@@ -894,14 +894,14 @@ repos that land with ff-merge:
 
 - **start / append / propose / sync** — local lineage (git config
   `dotty.stack.*` / `dotty.branch.*`), trunk-based PRs (all base `main`,
-  cumulative diffs), PR body stack maps, merged-layer cleanup (default delete
-  local+origin), and prompt-to-rebase+resign when diverged (`sync --continue` /
-  `--abort` around conflicts). A squash-merged layer counts as merged: its
-  combined patch is on trunk, or a merged PR contained its tip. Dropping it
-  records where the next layer's own commits start (`dotty.branch.<b>.base`), so
-  the rebase replays only those. `start` and `append` first clear any lineage a
-  deleted branch of the same name left behind, so its PR number is not
-  inherited.
+  cumulative diffs), PR body stack maps, PR text from one commit or a summary of
+  all, merged-layer cleanup (default delete local+origin), and
+  prompt-to-rebase+resign when diverged (`sync --continue` / `--abort` around
+  conflicts). A squash-merged layer counts as merged: its combined patch is on
+  trunk, or a merged PR contained its tip. Dropping it records where the next
+  layer's own commits start (`dotty.branch.<b>.base`), so the rebase replays
+  only those. `start` and `append` first clear any lineage a deleted branch of
+  the same name left behind, so its PR number is not inherited.
 - **status** — print the current stack versus trunk (not plain `git status`).
   When the branch has no config lineage but local tips form an obvious chain of
   at least three nodes (trunk + two feature branches), lineage is discovered and

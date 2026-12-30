@@ -60,7 +60,10 @@ record, including its pull request number, is cleared first.
 
 - Pushes to `origin` (fork).
 - Opens/updates PRs against trunk on the base remote.
-- Multi-commit layers: pick which commit supplies title + body.
+- Multi-commit layers: pick what supplies title + body. The default summarises
+  all commits: the title of the most significant one (first breaking, else first
+  `feat`, else first `fix`, else the oldest) over every commit body, without
+  trailers.
 - Body layout: stack map (dotty-owned markers) then `---` then commit body.
 
 Default scope is **current layer down to trunk**. Mid-stack `propose` does not

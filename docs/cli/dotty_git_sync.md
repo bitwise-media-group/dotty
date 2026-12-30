@@ -20,8 +20,9 @@ Synchronise the current stack with trunk:
   4. Force-with-lease push the rewritten branches and return to the branch
      the sync started on
   5. Rewrite any open PR whose title or body is stale — a stacked layer owns
-     both, so they come from the commit that layer nominated; amend it to
-     change a description, rather than editing the PR on GitHub
+     both, so they come from the commit that layer nominated, or from all of
+     its commits when it chose the summary; amend those to change a
+     description, rather than editing the PR on GitHub
 
 Config: git config dotty.stack.cleanup false  # keep merged branches
 

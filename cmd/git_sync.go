@@ -42,8 +42,9 @@ var gitSyncCmd = &cobra.Command{
   4. Force-with-lease push the rewritten branches and return to the branch
      the sync started on
   5. Rewrite any open PR whose title or body is stale — a stacked layer owns
-     both, so they come from the commit that layer nominated; amend it to
-     change a description, rather than editing the PR on GitHub
+     both, so they come from the commit that layer nominated, or from all of
+     its commits when it chose the summary; amend those to change a
+     description, rather than editing the PR on GitHub
 
 Config: git config dotty.stack.cleanup false  # keep merged branches`,
 	Example: `  dotty git sync
@@ -354,8 +355,9 @@ func resignRange(ctx context.Context, r *cli.ExecRunner, base string) error {
 }
 
 // layerTitleCommit returns the commit a layer nominated to supply its PR
-// title and description. A single-commit layer needs no nomination; anything
-// else needs the recorded TitleSHA to still resolve, which a rebase that
+// title and description, or the summary of all its commits when it nominated
+// that. A single-commit layer needs no nomination; naming one commit of
+// several needs the recorded TitleSHA to still resolve, which a rebase that
 // dropped or squashed that commit can defeat.
 func layerTitleCommit(ctx context.Context, r git.Runner, s git.Stack, i int,
 	trunk git.Trunk,
@@ -367,6 +369,9 @@ func layerTitleCommit(ctx context.Context, r git.Runner, s git.Stack, i int,
 	}
 	if len(commits) == 1 {
 		return commits[0], true
+	}
+	if layer.TitleSHA == git.SummaryTitleSHA {
+		return git.SummariseCommits(commits), true
 	}
 	if layer.TitleSHA != "" {
 		// Tolerate an abbreviated stored TitleSHA.
