@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.6.1](https://github.com/bitwise-media-group/dotty/compare/v0.6.0...v0.6.1) (2026-12-30)
+
+
+### Features
+
+* **git:** clean up squash-merged branches ([41d1a5c](https://github.com/bitwise-media-group/dotty/commit/41d1a5ce341af906d4f3b85644ce4c1b5327a294))
+* **git:** squash layers locally when proposing ([2d3c461](https://github.com/bitwise-media-group/dotty/commit/2d3c4619d0aedcd227de3f50ed01b1b96240cf7f))
+* **git:** summarise all commits in a pull request description ([8784629](https://github.com/bitwise-media-group/dotty/commit/87846292966cdb6f881312f280f164b295490d4d))
+
+
+### Bug Fixes
+
+* **deps:** update bitwise-media-group/github-workflows action to v9 ([#296](https://github.com/bitwise-media-group/dotty/issues/296)) ([c1f7877](https://github.com/bitwise-media-group/dotty/commit/c1f78778a6d9141eab7552f56b83d89c6f3a316d))
+* **deps:** update module charm.land/bubbletea/v2 to v2.4.0 ([#293](https://github.com/bitwise-media-group/dotty/issues/293)) ([46cd66f](https://github.com/bitwise-media-group/dotty/commit/46cd66f1749349ef05ba6d16da94dbf966e4d9a6))
+* **deps:** update module charm.land/bubbletea/v2 to v2.4.1 ([#295](https://github.com/bitwise-media-group/dotty/issues/295)) ([9c4d38e](https://github.com/bitwise-media-group/dotty/commit/9c4d38e804a1c3c6696ef3eebbbda2c792c971d1))
+* **deps:** update module github.com/charmbracelet/x/ansi to v0.12.1 ([#292](https://github.com/bitwise-media-group/dotty/issues/292)) ([5c484a3](https://github.com/bitwise-media-group/dotty/commit/5c484a3fe2725aba98823f79d1787610e9987ee6))
+* **deps:** update module github.com/charmbracelet/x/ansi to v0.12.2 ([#299](https://github.com/bitwise-media-group/dotty/issues/299)) ([847a535](https://github.com/bitwise-media-group/dotty/commit/847a5350bb97407ba44099085d96d330e86852c4))
+* **git:** clear stack lineage of branches that no longer exist ([7ffc842](https://github.com/bitwise-media-group/dotty/commit/7ffc842ba218d6b26439e41ad18f55ad6e0c326f))
+
 ## [0.6.0](https://github.com/bitwise-media-group/dotty/compare/v0.5.2...v0.6.0) (2026-12-15)
 
 
