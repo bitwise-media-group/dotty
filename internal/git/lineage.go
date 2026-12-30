@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -119,6 +120,11 @@ func Start(ctx context.Context, r Runner, trunk Trunk, branch string) (Stack, er
 			return Stack{}, fmt.Errorf("fetch %s: %w", trunk.Ref(), err)
 		}
 	}
+	// Lineage left behind by a deleted branch of the same name would hand this
+	// one its old pull request, so a failure to clear it is fatal.
+	if _, err := PruneStaleLineage(ctx, r, branch); err != nil {
+		return Stack{}, err
+	}
 	if err := r.Run(ctx, "git", "checkout", "-b", branch, trunk.Ref()); err != nil {
 		return Stack{}, fmt.Errorf("create branch %s from %s: %w", branch, trunk.Ref(), err)
 	}
@@ -173,6 +179,12 @@ func Append(ctx context.Context, r Runner, child string) (Stack, error) {
 	}
 	cur, err := CurrentBranch(ctx, r)
 	if err != nil {
+		return Stack{}, err
+	}
+	// As in Start: a deleted branch's lineage must not pass to its namesake.
+	// The stack loads afterwards because the dead branch may be one of its
+	// layers.
+	if _, err := PruneStaleLineage(ctx, r, child); err != nil {
 		return Stack{}, err
 	}
 	s, err := LoadStack(ctx, r, cur)
@@ -259,6 +271,97 @@ func RemoveLayer(ctx context.Context, r Runner, s Stack, branch string) (Stack, 
 	return s, nil
 }
 
+// PruneStaleLineage forgets branches that no longer exist locally: their
+// dotty.branch.<b> sections go, they leave every stack that lists them, and a
+// stack left with no layers goes too. Naming branches in only limits the prune
+// to those. Branches that still exist are never touched. It returns the
+// branches it cleared, sorted.
+func PruneStaleLineage(ctx context.Context, r Runner, only ...string) ([]string, error) {
+	lin, err := readLineage(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := ListLocalBranches(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	stale := func(b string) bool {
+		return !slices.Contains(existing, b) && (len(only) == 0 || slices.Contains(only, b))
+	}
+
+	cleared := map[string]bool{}
+	for _, id := range slices.Sorted(maps.Keys(lin.stacks)) {
+		layers := lin.stacks[id]
+		kept := slices.DeleteFunc(slices.Clone(layers), stale)
+		if len(kept) == len(layers) {
+			continue
+		}
+		for _, b := range layers {
+			if stale(b) {
+				cleared[b] = true
+			}
+		}
+		if len(kept) == 0 {
+			err = configRemoveSection(ctx, r, "dotty.stack."+id)
+		} else {
+			err = configSet(ctx, r, stackLayersKey(id), strings.Join(kept, ","))
+		}
+		if err != nil {
+			return nil, fmt.Errorf("drop deleted branches from stack %s: %w", id, err)
+		}
+	}
+	for _, b := range slices.Sorted(maps.Keys(lin.branches)) {
+		if !stale(b) {
+			continue
+		}
+		if err := configRemoveSection(ctx, r, "dotty.branch."+b); err != nil {
+			return nil, fmt.Errorf("clear lineage of deleted branch %s: %w", b, err)
+		}
+		cleared[b] = true
+	}
+	return slices.Sorted(maps.Keys(cleared)), nil
+}
+
+// lineage is every stack record in local git config: the layers of each stack
+// by id, and the branches that have a section of their own.
+type lineage struct {
+	stacks   map[string][]string
+	branches map[string]bool
+}
+
+// readLineage reads all recorded lineage in one query. Keys are NUL-separated
+// from each other and newline-separated from their values, so no branch name
+// can be misread. The pattern requires a subsection, which leaves settings
+// such as dotty.stack.cleanup out.
+func readLineage(ctx context.Context, r Runner) (lineage, error) {
+	lin := lineage{stacks: map[string][]string{}, branches: map[string]bool{}}
+	out, err := r.Output(ctx, "git", "config", "--local", "-z",
+		"--get-regexp", `^dotty\.(stack|branch)\..+\..+$`)
+	if err != nil {
+		// git config --get-regexp exits 1 when nothing matches.
+		if exitCode(err) == 1 {
+			return lin, nil
+		}
+		return lin, fmt.Errorf("read stack lineage: %w", err)
+	}
+	for rec := range strings.SplitSeq(string(out), "\x00") {
+		key, value, _ := strings.Cut(rec, "\n")
+		if rest, ok := strings.CutPrefix(key, "dotty.stack."); ok {
+			if id, ok := strings.CutSuffix(rest, ".layers"); ok {
+				lin.stacks[id] = splitCSV(value)
+			}
+			continue
+		}
+		// The variable name holds no dots; the branch name may.
+		if rest, ok := strings.CutPrefix(key, "dotty.branch."); ok {
+			if i := strings.LastIndexByte(rest, '.'); i > 0 {
+				lin.branches[rest[:i]] = true
+			}
+		}
+	}
+	return lin, nil
+}
+
 // Checkout moves HEAD to branch.
 func Checkout(ctx context.Context, r Runner, branch string) error {
 	if err := r.Run(ctx, "git", "checkout", branch); err != nil {
@@ -321,6 +424,11 @@ func configSet(ctx context.Context, r Runner, key, value string) error {
 // configUnset removes a key, ignoring failure when it is already missing.
 func configUnset(ctx context.Context, r Runner, key string) {
 	_ = r.Run(ctx, "git", "config", "--local", "--unset", key)
+}
+
+// configRemoveSection removes a whole section, such as dotty.branch.feat-1.
+func configRemoveSection(ctx context.Context, r Runner, section string) error {
+	return r.Run(ctx, "git", "config", "--local", "--remove-section", section)
 }
 
 func newStackID() (string, error) {

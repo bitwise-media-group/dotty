@@ -16,7 +16,10 @@ var gitStartCmd = &cobra.Command{
 	Short: "Create a branch from trunk and start a new stack.",
 	Long: `Creates <branch> from the trunk (upstream/main when present, else
 origin/main), records it as the first layer of a new stack, and pushes it
-to the push remote with upstream tracking set.`,
+to the push remote with upstream tracking set.
+
+Reusing the name of a deleted branch starts clean: the old branch's stack
+record, including its pull request number, is cleared first.`,
 	Example: `  dotty git start feat-1`,
 	Args:    cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {

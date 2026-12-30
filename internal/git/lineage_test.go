@@ -6,6 +6,9 @@ package git
 import (
 	"context"
 	"fmt"
+	"maps"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -28,6 +31,7 @@ type memRunner struct {
 	remotes   string         // `git remote` output
 	pushes    [][]string     // git push invocations
 	pushErr   error          // returned by every git push
+	branches  []string       // local branches for-each-ref lists
 }
 
 func newMem() *memRunner {
@@ -57,6 +61,8 @@ func (m *memRunner) Output(_ context.Context, name string, args ...string) ([]by
 		return m.remoteOutput(args)
 	case "rev-list":
 		return m.revListOutput(args)
+	case "for-each-ref":
+		return []byte(strings.Join(m.branches, "\n")), nil
 	}
 	return nil, fmt.Errorf("unhandled git %v", args)
 }
@@ -76,6 +82,22 @@ func (m *memRunner) configOutput(args []string) ([]byte, error) {
 	rest := args[1:]
 	if len(rest) > 0 && rest[0] == "--local" {
 		rest = rest[1:]
+	}
+	if len(rest) == 3 && rest[0] == "-z" && rest[1] == "--get-regexp" {
+		re, err := regexp.Compile(rest[2])
+		if err != nil {
+			return nil, err
+		}
+		var b strings.Builder
+		for _, k := range slices.Sorted(maps.Keys(m.config)) {
+			if re.MatchString(k) {
+				b.WriteString(k + "\n" + m.config[k] + "\x00")
+			}
+		}
+		if b.Len() == 0 {
+			return nil, exitErr(1)
+		}
+		return []byte(b.String()), nil
 	}
 	if len(rest) != 4 || rest[0] != "--default" || rest[1] != "" || rest[2] != "--get" {
 		return nil, fmt.Errorf("unhandled git %v", args)
@@ -117,6 +139,13 @@ func (m *memRunner) Run(_ context.Context, name string, args ...string) error {
 	}
 	// git config --local KEY VALUE  |  git config --local --unset KEY
 	if len(args) >= 3 && args[0] == "config" && args[1] == "--local" {
+		if args[2] == "--remove-section" && len(args) >= 4 {
+			maps.DeleteFunc(m.config, func(k, _ string) bool {
+				i := strings.LastIndexByte(k, '.')
+				return i >= 0 && k[:i] == args[3]
+			})
+			return nil
+		}
 		if args[2] == "--unset" && len(args) >= 4 {
 			delete(m.config, args[3])
 			return nil
@@ -286,4 +315,171 @@ func TestAppendSetsUpstream(t *testing.T) {
 	if got := m.config["branch.feat-2.merge"]; got != "refs/heads/feat-2" {
 		t.Errorf("branch.feat-2.merge = %q, want refs/heads/feat-2", got)
 	}
+}
+
+func TestPruneStaleLineage(t *testing.T) {
+	// live and v1.2 exist; gone and gone/v1.2 were deleted.
+	fixture := map[string]string{
+		"dotty.stack.cleanup":             "false",
+		"dotty.stack.mixed.layers":        "gone,live",
+		"dotty.stack.dead.layers":         "gone/v1.2",
+		"dotty.stack.whole.layers":        "v1.2",
+		"dotty.branch.gone.stack":         "mixed",
+		"dotty.branch.gone.pr":            "7",
+		"dotty.branch.live.stack":         "mixed",
+		"dotty.branch.live.pr":            "8",
+		"dotty.branch.gone/v1.2.stack":    "dead",
+		"dotty.branch.v1.2.stack":         "whole",
+		"dotty.branch.orphan.titlehint":   "feat: no stack lists this",
+		"branch.gone.remote":              "origin",
+		"dotty.propose.auto-merge":        "comment",
+		"dotty.stack.unlisted.layers":     "never-configured",
+		"dotty.branch.live.titlehint":     "feat: live",
+		"dotty.branch.gone/v1.2.titlesha": "abc",
+	}
+	cases := []struct {
+		name        string
+		only        []string
+		wantCleared []string
+		wantGone    []string          // keys that must be removed
+		wantSet     map[string]string // keys that must hold a value
+	}{
+		{
+			name:        "clears every deleted branch",
+			wantCleared: []string{"gone", "gone/v1.2", "never-configured", "orphan"},
+			wantGone: []string{
+				"dotty.branch.gone.stack", "dotty.branch.gone.pr",
+				"dotty.branch.gone/v1.2.stack", "dotty.branch.gone/v1.2.titlesha",
+				"dotty.branch.orphan.titlehint",
+				"dotty.stack.dead.layers", "dotty.stack.unlisted.layers",
+			},
+			wantSet: map[string]string{"dotty.stack.mixed.layers": "live"},
+		},
+		{
+			name:        "only limits the prune to the named branch",
+			only:        []string{"gone"},
+			wantCleared: []string{"gone"},
+			wantGone:    []string{"dotty.branch.gone.stack", "dotty.branch.gone.pr"},
+			wantSet: map[string]string{
+				"dotty.stack.mixed.layers": "live",
+				"dotty.stack.dead.layers":  "gone/v1.2",
+			},
+		},
+		{
+			name: "naming an existing branch changes nothing",
+			only: []string{"live"},
+			wantSet: map[string]string{
+				"dotty.stack.mixed.layers": "gone,live",
+				"dotty.branch.gone.pr":     "7",
+			},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m := newMem()
+			m.config = maps.Clone(fixture)
+			m.branches = []string{"main", "live", "v1.2"}
+			got, err := PruneStaleLineage(context.Background(), m, c.only...)
+			if err != nil {
+				t.Fatalf("PruneStaleLineage() error: %v", err)
+			}
+			if !slices.Equal(got, c.wantCleared) {
+				t.Errorf("PruneStaleLineage() = %q, want %q", got, c.wantCleared)
+			}
+			for _, k := range c.wantGone {
+				if v, ok := m.config[k]; ok {
+					t.Errorf("%s = %q survived the prune", k, v)
+				}
+			}
+			want := map[string]string{
+				"dotty.stack.cleanup":         "false",
+				"dotty.stack.whole.layers":    "v1.2",
+				"dotty.branch.v1.2.stack":     "whole",
+				"dotty.branch.live.stack":     "mixed",
+				"dotty.branch.live.pr":        "8",
+				"dotty.branch.live.titlehint": "feat: live",
+				"dotty.propose.auto-merge":    "comment",
+				"branch.gone.remote":          "origin",
+			}
+			maps.Copy(want, c.wantSet)
+			for k, v := range want {
+				if m.config[k] != v {
+					t.Errorf("%s = %q, want %q", k, m.config[k], v)
+				}
+			}
+		})
+	}
+}
+
+func TestPruneStaleLineageNothingRecorded(t *testing.T) {
+	m := newMem()
+	got, err := PruneStaleLineage(context.Background(), m)
+	if err != nil || len(got) != 0 {
+		t.Errorf("PruneStaleLineage() = %q, %v, want nothing and no error", got, err)
+	}
+}
+
+// A new branch that reuses a deleted branch's name must not inherit its pull
+// request, whichever command creates it.
+func TestReusedNameCarriesNoOldPR(t *testing.T) {
+	ctx := context.Background()
+	trunk := Trunk{Remote: "origin", Branch: "main"}
+	stale := map[string]string{
+		"dotty.stack.old.layers":       "reused",
+		"dotty.branch.reused.stack":    "old",
+		"dotty.branch.reused.pr":       "95",
+		"dotty.branch.reused.titlesha": "abc",
+	}
+
+	check := func(t *testing.T, m *memRunner) {
+		t.Helper()
+		s, err := LoadStack(ctx, m, "reused")
+		if err != nil {
+			t.Fatalf("LoadStack() error: %v", err)
+		}
+		if l := s.Layers[s.IndexOf("reused")]; l.PR != 0 || l.TitleSHA != "" {
+			t.Errorf("layer = %+v, want no PR and no title commit", l)
+		}
+		if v, ok := m.config["dotty.stack.old.layers"]; ok {
+			t.Errorf("old stack survived with layers %q", v)
+		}
+	}
+
+	t.Run("start", func(t *testing.T) {
+		m := newMem()
+		maps.Copy(m.config, stale)
+		if _, err := Start(ctx, m, trunk, "reused"); err != nil {
+			t.Fatalf("Start() error: %v", err)
+		}
+		check(t, m)
+	})
+	t.Run("append", func(t *testing.T) {
+		m := newMem()
+		if _, err := Start(ctx, m, trunk, "feat-1"); err != nil {
+			t.Fatalf("Start() error: %v", err)
+		}
+		m.branches = []string{"feat-1"}
+		maps.Copy(m.config, stale)
+		if _, err := Append(ctx, m, "reused"); err != nil {
+			t.Fatalf("Append() error: %v", err)
+		}
+		check(t, m)
+	})
+	t.Run("append reuses a dead layer of its own stack", func(t *testing.T) {
+		m := newMem()
+		m.branch = "feat-1"
+		m.branches = []string{"feat-1"}
+		if err := SaveStack(ctx, m, Stack{ID: "s1", Layers: []Layer{
+			{Branch: "feat-1"}, {Branch: "reused", PR: 95},
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Append(ctx, m, "reused")
+		if err != nil {
+			t.Fatalf("Append() error: %v", err)
+		}
+		if len(s.Layers) != 2 || s.Layers[1].PR != 0 {
+			t.Errorf("Append() layers = %+v, want feat-1 and a fresh reused", s.Layers)
+		}
+	})
 }

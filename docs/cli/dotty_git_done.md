@@ -15,6 +15,7 @@ Finish a piece of work and reset to a clean, current trunk:
   5. Delete every origin branch already merged into trunk
   6. Fast-forward the local trunk branch to the remote
   7. Push the trunk branch to origin (keeps a fork's main in step)
+  8. Clear the stack records of branches that no longer exist
 
 Step 3 is what collects agent worktrees whose removal hook never fired. A
 worktree holding uncommitted changes is kept, along with its branch, unless

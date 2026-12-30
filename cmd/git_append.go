@@ -16,7 +16,10 @@ var gitAppendCmd = &cobra.Command{
 	Short: "Create a child branch on the stack tip.",
 	Long: `Creates <branch> at the current stack tip, records it as a new
 layer in the stack lineage, and pushes it to the push remote with upstream
-tracking set.`,
+tracking set.
+
+Reusing the name of a deleted branch starts clean: the old branch's stack
+record, including its pull request number, is cleared first.`,
 	Example: `  dotty git append feat-2`,
 	Args:    cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {

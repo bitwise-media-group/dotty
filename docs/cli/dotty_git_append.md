@@ -8,6 +8,9 @@ Creates <branch> at the current stack tip, records it as a new
 layer in the stack lineage, and pushes it to the push remote with upstream
 tracking set.
 
+Reusing the name of a deleted branch starts clean: the old branch's stack
+record, including its pull request number, is cleared first.
+
 ```
 dotty git append <branch> [flags]
 ```

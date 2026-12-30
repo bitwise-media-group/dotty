@@ -51,6 +51,11 @@ dotty git browse                    # open upstream (else origin) in a browser
 dotty git resign main               # re-sign after agent work or post-rebase
 ```
 
+### `start` and `append`
+
+Reusing the name of a deleted branch starts clean: the old branch's stack
+record, including its pull request number, is cleared first.
+
 ### `propose`
 
 - Pushes to `origin` (fork).
@@ -74,6 +79,11 @@ open unfinished upper layers unless `--all`.
 
 Silent rebase without resign is forbidden — unsigned tips cannot land under
 `required_signatures`.
+
+### `done`
+
+Returns to trunk, deletes the branches that have landed (with their worktrees),
+fast-forwards, and clears the stack records of branches that no longer exist.
 
 ## Land
 

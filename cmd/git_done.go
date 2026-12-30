@@ -31,6 +31,7 @@ var gitDoneCmd = &cobra.Command{
   5. Delete every origin branch already merged into trunk
   6. Fast-forward the local trunk branch to the remote
   7. Push the trunk branch to origin (keeps a fork's main in step)
+  8. Clear the stack records of branches that no longer exist
 
 Step 3 is what collects agent worktrees whose removal hook never fired. A
 worktree holding uncommitted changes is kept, along with its branch, unless
@@ -103,6 +104,14 @@ and run ` + "`dotty git sync`" + ` to rebase and re-sign it.`,
 			} else {
 				tui.Infof(ios, "Pushed %s to %s", trunk.Branch, remote)
 			}
+		}
+
+		cleared, err := git.PruneStaleLineage(ctx, r)
+		if err != nil {
+			tui.Warnf(ios, "%v", err)
+		}
+		if len(cleared) > 0 {
+			tui.Infof(ios, "Cleared stack records of deleted branches: %s", strings.Join(cleared, ", "))
 		}
 
 		stacks, err := git.ListStacks(ctx, r)

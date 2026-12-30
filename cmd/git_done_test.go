@@ -6,6 +6,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -68,5 +69,74 @@ func TestGitDoneKeepsDirtyMergedWorktree(t *testing.T) {
 	}
 	if !branchExists(t, repo, "agent/proj-dirty") {
 		t.Fatal("branch of a kept worktree was deleted")
+	}
+}
+
+func TestGitDonePrunesLineageOfMissingBranches(t *testing.T) {
+	repo := doneRepo(t)
+	gitT(t, repo, "checkout", "-b", "feat/live")
+	gitT(t, repo, "commit", "--allow-empty", "-m", "feat: live")
+	for key, value := range map[string]string{
+		"dotty.stack.cleanup":          "false",
+		"dotty.stack.s1.layers":        "feat/gone.v1,feat/live",
+		"dotty.branch.feat/gone.v1.pr": "95",
+		"dotty.branch.feat/live.stack": "s1",
+		"dotty.branch.feat/live.pr":    "96",
+		"dotty.stack.s2.layers":        "fix/gone",
+		"dotty.branch.fix/gone.stack":  "s2",
+	} {
+		gitT(t, repo, "config", "--local", key, value)
+	}
+
+	if err := execDotty(t, "git", "done"); err != nil {
+		t.Fatalf("git done: %v", err)
+	}
+	got := gitT(t, repo, "config", "--local", "--get-regexp", "^dotty")
+	for _, want := range []string{
+		"dotty.stack.cleanup false",
+		"dotty.stack.s1.layers feat/live",
+		"dotty.branch.feat/live.stack s1",
+		"dotty.branch.feat/live.pr 96",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("config lost %q; have:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "gone") || strings.Contains(got, "s2") {
+		t.Errorf("lineage of deleted branches survived:\n%s", got)
+	}
+}
+
+// configValue reads one local git config value, "" when it is unset.
+func configValue(t *testing.T, repo, key string) string {
+	t.Helper()
+	return gitT(t, repo, "config", "--local", "--default", "", "--get", key)
+}
+
+func TestGitStartAndAppendIgnoreDeletedNamesake(t *testing.T) {
+	repo := doneRepo(t)
+	for _, b := range []string{"reused-1", "reused-2"} {
+		gitT(t, repo, "config", "--local", "dotty.stack.old-"+b+".layers", b)
+		gitT(t, repo, "config", "--local", "dotty.branch."+b+".stack", "old-"+b)
+		gitT(t, repo, "config", "--local", "dotty.branch."+b+".pr", "95")
+	}
+
+	if err := execDotty(t, "git", "start", "reused-1"); err != nil {
+		t.Fatalf("git start: %v", err)
+	}
+	if err := execDotty(t, "git", "append", "reused-2"); err != nil {
+		t.Fatalf("git append: %v", err)
+	}
+	for _, b := range []string{"reused-1", "reused-2"} {
+		if pr := configValue(t, repo, "dotty.branch."+b+".pr"); pr != "" {
+			t.Errorf("%s inherited PR %s from its deleted namesake", b, pr)
+		}
+		if layers := configValue(t, repo, "dotty.stack.old-"+b+".layers"); layers != "" {
+			t.Errorf("old stack of %s survived with layers %s", b, layers)
+		}
+	}
+	id := configValue(t, repo, "dotty.branch.reused-1.stack")
+	if got := configValue(t, repo, "dotty.stack."+id+".layers"); got != "reused-1,reused-2" {
+		t.Errorf("new stack layers = %q, want reused-1,reused-2", got)
 	}
 }
