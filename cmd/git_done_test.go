@@ -140,3 +140,74 @@ func TestGitStartAndAppendIgnoreDeletedNamesake(t *testing.T) {
 		t.Errorf("new stack layers = %q, want reused-1,reused-2", got)
 	}
 }
+
+// commitFile writes content to file in repo and commits it.
+func commitFile(t *testing.T, repo, file, content, msg string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(repo, file), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, repo, "add", "-A")
+	gitT(t, repo, "commit", "-m", msg)
+}
+
+// squashOnOrigin lands ref on origin's main as one commit, the way a GitHub
+// squash merge does, leaving the clone's own main behind.
+func squashOnOrigin(t *testing.T, repo, ref string) {
+	t.Helper()
+	gitT(t, repo, "fetch", "origin")
+	gitT(t, repo, "checkout", "--detach", "origin/main")
+	gitT(t, repo, "merge", "--squash", ref)
+	gitT(t, repo, "commit", "-m", "squash of "+ref)
+	gitT(t, repo, "push", "origin", "HEAD:main")
+	gitT(t, repo, "checkout", "main")
+}
+
+// remoteBranchExists asks origin itself rather than the tracking refs.
+func remoteBranchExists(t *testing.T, repo, branch string) bool {
+	t.Helper()
+	return gitT(t, repo, "ls-remote", "origin", "refs/heads/"+branch) != ""
+}
+
+func TestGitDoneSquashMergedBranches(t *testing.T) {
+	repo := doneRepo(t)
+	for _, b := range []string{"landed", "extended", "ahead-on-origin", "origin-only", "open"} {
+		gitT(t, repo, "checkout", "-b", b, "origin/main")
+		commitFile(t, repo, b, "1\n", "feat: "+b+" 1")
+		commitFile(t, repo, b, "2\n", "feat: "+b+" 2")
+		gitT(t, repo, "push", "-u", "origin", b)
+	}
+	for _, b := range []string{"landed", "extended", "ahead-on-origin", "origin-only"} {
+		squashOnOrigin(t, repo, b)
+	}
+	gitT(t, repo, "checkout", "extended")
+	commitFile(t, repo, "extra", "x\n", "feat: extra")
+	// Origin gains a commit that the landed local branch never had.
+	gitT(t, repo, "checkout", "--detach", "ahead-on-origin")
+	commitFile(t, repo, "extra", "x\n", "feat: pushed from elsewhere")
+	gitT(t, repo, "push", "origin", "HEAD:ahead-on-origin")
+	gitT(t, repo, "checkout", "main")
+	gitT(t, repo, "branch", "-D", "origin-only")
+
+	if err := execDotty(t, "git", "done"); err != nil {
+		t.Fatalf("git done: %v", err)
+	}
+	cases := []struct {
+		branch                string
+		wantLocal, wantOrigin bool
+	}{
+		{"landed", false, false},
+		{"extended", true, true},
+		{"ahead-on-origin", false, true},
+		{"origin-only", false, false},
+		{"open", true, true},
+	}
+	for _, c := range cases {
+		if got := branchExists(t, repo, c.branch); got != c.wantLocal {
+			t.Errorf("local %s exists = %v, want %v", c.branch, got, c.wantLocal)
+		}
+		if got := remoteBranchExists(t, repo, c.branch); got != c.wantOrigin {
+			t.Errorf("origin %s exists = %v, want %v", c.branch, got, c.wantOrigin)
+		}
+	}
+}

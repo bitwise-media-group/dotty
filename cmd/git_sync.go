@@ -31,11 +31,14 @@ var gitSyncCmd = &cobra.Command{
   1. Fetch upstream/origin
   2. Drop layers already on trunk — including one that landed by
      fast-forward, which only its PR state distinguishes from an empty layer
-     sitting at the trunk tip (default: delete local + origin branches)
+     sitting at the trunk tip, and one that was squash-merged (default:
+     delete local + origin branches). A layer that gained commits after its
+     PR merged is kept
   3. If any open layer diverged from trunk — or no longer contains the layer
      below it, because new commits landed mid-stack — prompt to rebase the
      open stack and re-sign each rewritten layer (use --continue / --abort
-     around conflicts)
+     around conflicts). Only a layer's own commits are replayed, so a
+     squash-merged layer below it does not conflict
   4. Force-with-lease push the rewritten branches and return to the branch
      the sync started on
   5. Rewrite any open PR whose title or body is stale — a stacked layer owns
@@ -174,6 +177,9 @@ func continueStackSync(cmd *cobra.Command, ios cli.IOStreams, r *cli.ExecRunner)
 		if err != nil {
 			return err
 		}
+		if err := recordNextBase(ctx, r, st.OpenBranches, st.Index, before); err != nil {
+			return err
+		}
 		if err := git.RebaseOnto(ctx, r, branch, base); err != nil {
 			return fmt.Errorf("%w\nfix conflicts, then: dotty git sync --continue", err)
 		}
@@ -212,15 +218,16 @@ func pruneLandedLayers(ctx context.Context, ios cli.IOStreams, r *cli.ExecRunner
 	// Removing a layer cannot land another, so one pass over the relations
 	// settles the whole stack.
 	rows := git.Status(ctx, r, s, trunk, cur)
-	landed := git.LandedLayers(ctx, r, rows, trunk.Remote)
+	landed, extended := git.LandedLayers(ctx, r, rows, trunk)
+	warnExtendedPRs(ios, extended)
 	if len(landed) == 0 {
 		return s, cur, nil
 	}
 	cfg := git.DefaultCleanup(ctx, r)
-	for _, branch := range landed {
-		tui.Infof(ios, "Landed: %s (dropping from the stack)", branch)
+	for _, l := range landed {
+		tui.Infof(ios, "Landed: %s (dropping from the stack)", l.Branch)
 		var err error
-		if s, err = git.CleanupMergedLayer(ctx, r, s, branch, cfg); err != nil {
+		if s, err = git.CleanupMergedLayer(ctx, r, s, l, cfg); err != nil {
 			return s, cur, err
 		}
 	}
@@ -234,6 +241,13 @@ func pruneLandedLayers(ctx context.Context, ios cli.IOStreams, r *cli.ExecRunner
 		return s, "", err
 	}
 	return s, cur, nil
+}
+
+// warnExtendedPRs explains why a branch whose pull request merged is kept.
+func warnExtendedPRs(ios cli.IOStreams, extended []git.ExtendedPR) {
+	for _, e := range extended {
+		tui.Warnf(ios, "Keeping %s: PR#%d merged, but the branch has commits it did not contain", e.Branch, e.PR)
+	}
 }
 
 func rebaseResignStack(ctx context.Context, ios cli.IOStreams, r *cli.ExecRunner,
@@ -275,6 +289,9 @@ func rebaseResignStack(ctx context.Context, ios cli.IOStreams, r *cli.ExecRunner
 		if err != nil {
 			return err
 		}
+		if err := recordNextBase(ctx, r, open, i, before); err != nil {
+			return err
+		}
 		if err := git.RebaseOnto(ctx, r, branch, base); err != nil {
 			return fmt.Errorf("%w\nfix conflicts, then: dotty git sync --continue\nor:  dotty git sync --abort", err)
 		}
@@ -295,6 +312,16 @@ func rebaseResignStack(ctx context.Context, ios cli.IOStreams, r *cli.ExecRunner
 		}
 	}
 	return finishStackRebase(ctx, ios, r, st)
+}
+
+// recordNextBase notes, before branches[i] is rebased away from tip, where the
+// commits of the branch above it start. Without it that branch's rebase would
+// replay everything below it, commits that landed as a squash included.
+func recordNextBase(ctx context.Context, r git.Runner, branches []string, i int, tip string) error {
+	if i+1 >= len(branches) {
+		return nil
+	}
+	return git.RecordLayerBase(ctx, r, branches[i+1], tip)
 }
 
 // finishStackRebase force-pushes the branches a stack rebase rewrote, returns

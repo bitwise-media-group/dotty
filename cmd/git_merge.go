@@ -182,6 +182,11 @@ func syncMergeRange(ctx context.Context, ios cli.IOStreams, r *cli.ExecRunner,
 		base := git.ParentRevForLayer(s, k, trunk)
 		branch := s.Layers[k].Branch
 		tui.Infof(ios, "Rebasing %s onto %s", branch, base)
+		if k+1 < len(s.Layers) {
+			if err := git.RecordLayerBase(ctx, r, s.Layers[k+1].Branch, branch); err != nil {
+				return false, err
+			}
+		}
 		if err := git.RebaseOnto(ctx, r, branch, base); err != nil {
 			return false, fmt.Errorf(
 				"%w\nresolve the conflicts (git rebase --continue), then re-run dotty git merge", err)

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -116,9 +117,30 @@ func CreateOrUpdatePR(ctx context.Context, r Runner, opts PROptions) (int, error
 // same head and base, so propose consults this before opening one: a PR that
 // exists but was never recorded locally is adopted rather than collided with.
 func FindOpenPR(ctx context.Context, r Runner, baseRemote, branch, baseBranch string) (int, error) {
+	prs, err := listHeadPRs(ctx, r, baseRemote, branch, baseBranch, "open")
+	if err != nil || len(prs) == 0 {
+		return 0, err
+	}
+	return prs[0].Number, nil
+}
+
+// headPR is a pull request found by its head branch.
+type headPR struct {
+	Number              int    `json:"number"`
+	HeadRefOid          string `json:"headRefOid"`
+	HeadRepositoryOwner struct {
+		Login string `json:"login"`
+	} `json:"headRepositoryOwner"`
+}
+
+// listHeadPRs lists the pull requests in the given state from this
+// repository's branch into baseBranch. fields names JSON fields to fetch
+// beyond the number and head owner.
+func listHeadPRs(ctx context.Context, r Runner, baseRemote, branch, baseBranch, state string,
+	fields ...string) ([]headPR, error) {
 	repo, err := ghRepoFromRemote(ctx, r, baseRemote)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	// --head matches the bare ref; the owner:branch form that opening a fork
 	// PR needs matches nothing here.
@@ -126,33 +148,25 @@ func FindOpenPR(ctx context.Context, r Runner, baseRemote, branch, baseBranch st
 		"--repo", repo,
 		"--head", branch,
 		"--base", baseBranch,
-		"--state", "open",
-		"--json", "number,headRepositoryOwner",
+		"--state", state,
+		"--json", strings.Join(append([]string{"number", "headRepositoryOwner"}, fields...), ","),
 	)
 	if err != nil {
-		return 0, fmt.Errorf("gh pr list --head %s: %w", branch, err)
+		return nil, fmt.Errorf("gh pr list --head %s: %w", branch, err)
 	}
-	var prs []struct {
-		Number              int `json:"number"`
-		HeadRepositoryOwner struct {
-			Login string `json:"login"`
-		} `json:"headRepositoryOwner"`
-	}
+	var prs []headPR
 	if err := json.Unmarshal(out, &prs); err != nil {
-		return 0, fmt.Errorf("parse gh pr list for %s: %w", branch, err)
+		return nil, fmt.Errorf("parse gh pr list for %s: %w", branch, err)
 	}
 	// Any number of forks can carry a branch of the same name, and the bare
 	// --head matches them all; only the one this repository pushes to is ours.
 	owner, err := headRepoOwner(ctx, r, baseRemote)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	for _, pr := range prs {
-		if strings.EqualFold(pr.HeadRepositoryOwner.Login, owner) {
-			return pr.Number, nil
-		}
-	}
-	return 0, nil
+	return slices.DeleteFunc(prs, func(pr headPR) bool {
+		return !strings.EqualFold(pr.HeadRepositoryOwner.Login, owner)
+	}), nil
 }
 
 // headRepoOwner is the owner of the repository that holds pushed head

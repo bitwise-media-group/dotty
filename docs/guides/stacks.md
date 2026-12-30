@@ -69,11 +69,13 @@ open unfinished upper layers unless `--all`.
 ### `sync`
 
 1. Fetch trunk and origin.
-2. Layers whose tips are already on trunk: drop from lineage; by default
-   **delete local + origin** branches (`git config dotty.stack.cleanup false` to
-   keep them).
+2. Layers already on trunk, squash-merged ones included: drop from lineage; by
+   default **delete local + origin** branches
+   (`git config dotty.stack.cleanup false` to keep them). A layer that gained
+   commits after its PR merged is kept, with a warning.
 3. If any open layer **diverged** from trunk: prompt, then rebase the whole open
-   stack bottom→tip and **re-sign** each layer. Conflicts:
+   stack bottom→tip and **re-sign** each layer. Only each layer's own commits
+   are replayed, so a squash-merged layer below does not conflict. Conflicts:
    `dotty git sync --continue` or `--abort`.
 4. Refresh stack maps on open PRs (merged rows checked off / removed).
 
@@ -84,6 +86,14 @@ Silent rebase without resign is forbidden — unsigned tips cannot land under
 
 Returns to trunk, deletes the branches that have landed (with their worktrees),
 fast-forwards, and clears the stack records of branches that no longer exist.
+
+A squash-merged branch counts as landed. It is recognised in one of two ways:
+
+- its combined change matches a commit on trunk, which works offline;
+- otherwise, GitHub has a merged PR from it that contained all of its commits.
+
+A branch that gained commits after its PR merged is kept, with a warning. An
+origin branch is kept when it holds commits the landed local branch does not.
 
 ## Land
 

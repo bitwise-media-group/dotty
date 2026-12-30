@@ -9,11 +9,14 @@ Synchronise the current stack with trunk:
   1. Fetch upstream/origin
   2. Drop layers already on trunk — including one that landed by
      fast-forward, which only its PR state distinguishes from an empty layer
-     sitting at the trunk tip (default: delete local + origin branches)
+     sitting at the trunk tip, and one that was squash-merged (default:
+     delete local + origin branches). A layer that gained commits after its
+     PR merged is kept
   3. If any open layer diverged from trunk — or no longer contains the layer
      below it, because new commits landed mid-stack — prompt to rebase the
      open stack and re-sign each rewritten layer (use --continue / --abort
-     around conflicts)
+     around conflicts). Only a layer's own commits are replayed, so a
+     squash-merged layer below it does not conflict
   4. Force-with-lease push the rewritten branches and return to the branch
      the sync started on
   5. Rewrite any open PR whose title or body is stale — a stacked layer owns

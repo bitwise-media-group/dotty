@@ -250,7 +250,55 @@ func saveStack(ctx context.Context, r Runner, s Stack) error {
 	return configSet(ctx, r, stackLayersKey(s.ID), strings.Join(names, ","))
 }
 
-// RemoveLayer drops a branch from the stack metadata (after merge cleanup).
+// RemoveLandedLayer is RemoveLayer for a branch whose work reached trunk: it
+// first records on the layer above where that layer's own commits start. A
+// squash leaves the landed commits themselves off trunk, so a plain rebase of
+// the layer above would replay them and conflict with their own result.
+func RemoveLandedLayer(ctx context.Context, r Runner, s Stack, branch string) (Stack, error) {
+	if i := s.IndexOf(branch); i >= 0 && i+1 < len(s.Layers) {
+		if tip, err := RevParse(ctx, r, branch); err == nil {
+			if err := RecordLayerBase(ctx, r, s.Layers[i+1].Branch, tip); err != nil {
+				return s, err
+			}
+		}
+	}
+	return RemoveLayer(ctx, r, s, branch)
+}
+
+// RecordLayerBase notes where branch's own commits start, given the tip of the
+// layer it was cut from, for RebaseOnto to replay only those. Call it before
+// that layer is rewritten or removed. The recorded commit is the point the two
+// share, so it holds for a layer cut before the one below gained commits. A
+// base already recorded further up the branch is kept.
+func RecordLayerBase(ctx context.Context, r Runner, branch, below string) error {
+	shared, err := mergeBase(ctx, r, below, branch)
+	if err != nil {
+		return nil // unrelated history: nothing useful to record
+	}
+	if old, ok := layerBase(ctx, r, branch); ok {
+		if further, err := IsAncestor(ctx, r, shared, old); err == nil && further {
+			return nil
+		}
+	}
+	if err := configSet(ctx, r, branchBaseKey(branch), shared); err != nil {
+		return fmt.Errorf("record base of %s: %w", branch, err)
+	}
+	return nil
+}
+
+// layerBase returns the recorded start of branch's own commits. One that is no
+// longer an ancestor of branch is left over from before a rebase and does not
+// count.
+func layerBase(ctx context.Context, r Runner, branch string) (string, bool) {
+	base, err := configGet(ctx, r, branchBaseKey(branch))
+	if err != nil || base == "" {
+		return "", false
+	}
+	in, err := IsAncestor(ctx, r, base, branch)
+	return base, err == nil && in
+}
+
+// RemoveLayer drops a branch from the stack metadata.
 func RemoveLayer(ctx context.Context, r Runner, s Stack, branch string) (Stack, error) {
 	idx := s.IndexOf(branch)
 	if idx < 0 {
@@ -261,6 +309,7 @@ func RemoveLayer(ctx context.Context, r Runner, s Stack, branch string) (Stack, 
 	configUnset(ctx, r, branchPRKey(branch))
 	configUnset(ctx, r, branchTitleSHAKey(branch))
 	configUnset(ctx, r, branchTitleHintKey(branch))
+	configUnset(ctx, r, branchBaseKey(branch))
 	if len(s.Layers) == 0 {
 		configUnset(ctx, r, stackLayersKey(s.ID))
 		return Stack{}, nil
@@ -404,6 +453,7 @@ func branchStackKey(branch string) string     { return "dotty.branch." + branch 
 func branchPRKey(branch string) string        { return "dotty.branch." + branch + ".pr" }
 func branchTitleSHAKey(branch string) string  { return "dotty.branch." + branch + ".titlesha" }
 func branchTitleHintKey(branch string) string { return "dotty.branch." + branch + ".titlehint" }
+func branchBaseKey(branch string) string      { return "dotty.branch." + branch + ".base" }
 func stackLayersKey(id string) string         { return "dotty.stack." + id + ".layers" }
 
 // configGet reads a --local config value. An unset key is not an error: it

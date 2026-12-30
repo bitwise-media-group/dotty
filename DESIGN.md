@@ -896,7 +896,10 @@ repos that land with ff-merge:
   `dotty.stack.*` / `dotty.branch.*`), trunk-based PRs (all base `main`,
   cumulative diffs), PR body stack maps, merged-layer cleanup (default delete
   local+origin), and prompt-to-rebase+resign when diverged (`sync --continue` /
-  `--abort` around conflicts). `start` and `append` first clear any lineage a
+  `--abort` around conflicts). A squash-merged layer counts as merged: its
+  combined patch is on trunk, or a merged PR contained its tip. Dropping it
+  records where the next layer's own commits start (`dotty.branch.<b>.base`), so
+  the rebase replays only those. `start` and `append` first clear any lineage a
   deleted branch of the same name left behind, so its PR number is not
   inherited.
 - **status** — print the current stack versus trunk (not plain `git status`).
@@ -909,8 +912,8 @@ repos that land with ff-merge:
 - **done** — return to trunk, then remove the worktrees of merged local branches
   (prompting when one has uncommitted changes; a kept worktree keeps its branch,
   and the worktree containing the cwd is skipped), delete merged local and
-  origin branches, fast-forward, push trunk, and clear the lineage of branches
-  that no longer exist.
+  origin branches (squash-merged ones included), fast-forward, push trunk, and
+  clear the lineage of branches that no longer exist.
 - **worktree** — the agent worktree lifecycle (below).
 
 ```text

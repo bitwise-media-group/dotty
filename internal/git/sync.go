@@ -111,14 +111,25 @@ func AbortSyncRebase(ctx context.Context, r Runner) error {
 	return ClearRebaseState(ctx, r)
 }
 
-// RebaseOnto rebases branch onto newbase (checkout branch first).
+// RebaseOnto rebases branch onto newbase (checkout branch first). When the
+// start of the branch's own commits is on record (see RecordLayerBase), only
+// those are replayed; commits below it are the ones newbase replaces.
 func RebaseOnto(ctx context.Context, r Runner, branch, newbase string) error {
 	if err := Checkout(ctx, r, branch); err != nil {
 		return err
 	}
-	if err := r.RunInteractive(ctx, "git", "rebase", newbase); err != nil {
+	args := []string{"rebase", newbase}
+	if base, ok := layerBase(ctx, r, branch); ok {
+		// newbase already containing base means nothing below it was replaced,
+		// and a plain rebase also skips what branch and newbase share.
+		if in, err := IsAncestor(ctx, r, base, newbase); err == nil && !in {
+			args = []string{"rebase", "--onto", newbase, base, branch}
+		}
+	}
+	if err := r.RunInteractive(ctx, "git", args...); err != nil {
 		return fmt.Errorf("rebase %s onto %s: %w", branch, newbase, err)
 	}
+	configUnset(ctx, r, branchBaseKey(branch))
 	return nil
 }
 

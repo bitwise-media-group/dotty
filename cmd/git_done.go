@@ -28,10 +28,16 @@ var gitDoneCmd = &cobra.Command{
      (prompting if a worktree has uncommitted changes)
   4. Delete every local branch already merged into trunk (upstream/main when
      present, else origin/main), dropping it from any recorded stack
-  5. Delete every origin branch already merged into trunk
+  5. Delete every origin branch already merged into trunk, unless it holds
+     commits that the landed local branch does not
   6. Fast-forward the local trunk branch to the remote
   7. Push the trunk branch to origin (keeps a fork's main in step)
   8. Clear the stack records of branches that no longer exist
+
+A squash-merged branch counts as merged. It is recognised when its combined
+change is a commit on trunk or, failing that, when GitHub has a merged pull
+request that contained all of it. A branch that gained commits after its pull
+request merged is kept, with a warning.
 
 Step 3 is what collects agent worktrees whose removal hook never fired. A
 worktree holding uncommitted changes is kept, along with its branch, unless
@@ -61,22 +67,36 @@ and run ` + "`dotty git sync`" + ` to rebase and re-sign it.`,
 		if err != nil {
 			return err
 		}
-		kept := removeMergedWorktrees(ctx, ios, r, locals)
+		landed := make([]git.Landing, 0, len(locals))
 		for _, b := range locals {
+			landed = append(landed, git.Landing{Branch: b})
+		}
+		squashed, extended, err := git.SquashLandedBranches(ctx, r, trunk, locals)
+		if err != nil {
+			tui.Warnf(ios, "Skipping squash-merged branches: %v", err)
+		}
+		warnExtendedPRs(ios, extended)
+		landed = append(landed, squashed...)
+
+		kept := removeMergedWorktrees(ctx, ios, r, landed)
+		var deleted []git.Landing
+		for _, l := range landed {
+			b := l.Branch
 			if kept[b] {
 				continue
 			}
 			if s, err := git.LoadStack(ctx, r, b); err == nil {
-				if _, err := git.RemoveLayer(ctx, r, s, b); err != nil {
+				if _, err := git.RemoveLandedLayer(ctx, r, s, b); err != nil {
 					tui.Warnf(ios, "Drop %s from stack %s: %v", b, s.ID, err)
 				}
 			} else if !errors.Is(err, git.ErrNotInStack) {
 				tui.Warnf(ios, "%v", err)
 			}
-			if err := git.DeleteBranchLocal(ctx, r, b); err != nil {
+			if err := git.DeleteLandedLocal(ctx, r, l); err != nil {
 				tui.Warnf(ios, "%v", err)
 				continue
 			}
+			deleted = append(deleted, l)
 			tui.Infof(ios, "Deleted %s", b)
 		}
 
@@ -86,7 +106,23 @@ and run ` + "`dotty git sync`" + ` to rebase and re-sign it.`,
 			if err != nil {
 				return err
 			}
-			for _, b := range remotes {
+			for _, l := range deleted {
+				if !l.Squashed {
+					continue // on trunk by ancestry, so already in remotes
+				}
+				ok, err := git.DeleteLandedRemote(ctx, r, remote, l)
+				switch {
+				case err != nil:
+					tui.Warnf(ios, "%v", err)
+				case ok:
+					tui.Infof(ios, "Deleted %s/%s", remote, l.Branch)
+				}
+			}
+			orphans, err := git.SquashLandedRemoteBranches(ctx, r, remote, trunk)
+			if err != nil {
+				tui.Warnf(ios, "Skipping squash-merged %s branches: %v", remote, err)
+			}
+			for _, b := range append(remotes, orphans...) {
 				if err := git.DeleteBranchRemote(ctx, r, remote, b); err != nil {
 					tui.Warnf(ios, "%v", err)
 					continue
@@ -139,7 +175,9 @@ func init() {
 // and returns the branches whose worktrees stay — git refuses to delete a
 // branch still checked out, so the caller skips them. Unpushed commits do not
 // matter here: a merged branch's commits are already on trunk.
-func removeMergedWorktrees(ctx context.Context, ios cli.IOStreams, r *cli.ExecRunner, merged []string) map[string]bool {
+func removeMergedWorktrees(ctx context.Context, ios cli.IOStreams, r *cli.ExecRunner,
+	merged []git.Landing,
+) map[string]bool {
 	kept := map[string]bool{}
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -161,7 +199,8 @@ func removeMergedWorktrees(ctx context.Context, ios cli.IOStreams, r *cli.ExecRu
 		}
 	}
 
-	for _, b := range merged {
+	for _, l := range merged {
+		b := l.Branch
 		wt, ok := byBranch[b]
 		if !ok {
 			continue
