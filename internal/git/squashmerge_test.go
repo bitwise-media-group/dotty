@@ -158,6 +158,8 @@ func newSquashRepo(t *testing.T) squashRepo {
 	t.Helper()
 	r, ctx := initRepo(t)
 	s := squashRepo{realGitRunner: r, t: t, ctx: ctx}
+	// A hook from the user's global configuration may edit messages.
+	s.git("config", "core.hooksPath", "/dev/null")
 	s.commit("base", "line 1\nline 2\nline 3\n", "chore: base")
 	s.publish()
 	return s

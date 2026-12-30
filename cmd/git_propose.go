@@ -23,6 +23,7 @@ var gitProposeFlags struct {
 	Browse    bool
 	Copy      bool
 	Draft     bool
+	Squash    bool
 }
 
 // autoMergeMode is the --auto-merge value: a GitHub merge method ("merge",
@@ -36,6 +37,7 @@ type autoMergeMode string
 const (
 	autoMergeOff     autoMergeMode = ""
 	autoMergeComment autoMergeMode = "comment"
+	autoMergeSquash  autoMergeMode = "squash"
 )
 
 // mergeMethod returns the gh merge method to enable, or "" when auto-merge is
@@ -62,7 +64,7 @@ func (m *autoMergeMode) Set(v string) error {
 }
 
 var gitProposeCmd = &cobra.Command{
-	Use:   "propose [--all] [--auto-merge=merge|rebase|squash|comment] [--browse] [--copy] [--draft]",
+	Use:   "propose [--all] [--auto-merge=merge|rebase|squash|comment] [--browse] [--copy] [--draft] [--squash]",
 	Short: "Open or update trunk-based PRs for the stack.",
 	Long: `Push stack branches and open pull requests against upstream/main
 (or origin/main). Default: layers from the trunk through the current branch.
@@ -100,6 +102,21 @@ has auto-merge switched off, or disallows the chosen method, propose warns and
 continues. --auto-merge=comment instead posts a ` + "`/auto-merge`" + ` comment
 on each PR, for repositories where a merge bot watches for it.
 
+With --squash, each proposed layer that has several commits is squashed into
+one before it is pushed. You choose which commit messages to keep; dropping a
+message never drops its changes, and the message of a breaking change cannot be
+dropped. The most significant commit kept supplies the title and author, the
+other messages follow, and trailers are merged into one block. New commits are
+signed as your git configuration says, layers above are moved onto the result,
+and every rewritten branch is force-pushed with a lease. The worktree must be
+clean. --squash works with any auto-merge mode and with --draft.
+
+--auto-merge=squash implies --squash (pass --squash=false to leave the commits
+alone). It flags only the lowest open layer, because squashing a higher one
+would fold the layers below into it: propose again after each layer lands.
+GitHub is given the layer's own message with the PR number added, whatever the
+repository's default squash message is.
+
 With --draft, each PR opens as a draft. Drafts cannot merge, so --draft and
 --auto-merge are mutually exclusive and a configured auto-merge default is
 ignored for the run. --draft applies when a PR is opened; an existing PR keeps
@@ -109,11 +126,13 @@ draft first, then applies auto-merge to it as usual.
 With --browse, each proposed PR opens in your browser afterwards; with --copy,
 the PR URLs (one per line) land on your clipboard. Make any of these the
 default via git configuration: ` + "`git config set dotty.propose.browse true`" + `
-(and dotty.propose.copy, dotty.propose.auto-merge, dotty.propose.draft).`,
+(and dotty.propose.copy, dotty.propose.auto-merge, dotty.propose.draft,
+dotty.propose.squash).`,
 	Example: `  dotty git propose
   dotty git propose --all
   dotty git propose --auto-merge=rebase
   dotty git propose --auto-merge=comment
+  dotty git propose --squash --auto-merge=comment
   dotty git propose --draft
   dotty git propose --browse --copy`,
 	Args: cobra.NoArgs,
@@ -224,7 +243,21 @@ default via git configuration: ` + "`git config set dotty.propose.browse true`" 
 			merged = git.MergeMap(rows)
 		}
 
-		var proposedURLs []string
+		// Asking for a GitHub squash asks for squashed layers too, unless
+		// --squash=false says otherwise.
+		squash := gitProposeFlags.Squash ||
+			(autoMerge == autoMergeSquash && !cmd.Flags().Changed("squash"))
+		if squash {
+			ask := func(branch string, commits []git.Commit) ([]git.Commit, error) {
+				return askMessagesToKeep(ios, branch, commits)
+			}
+			if s, err = squashLayers(ctx, ios, r, s, trunk, through, merged, ask); err != nil {
+				return err
+			}
+		}
+
+		var proposedURLs, unarmed []string
+		armed := "" // the one layer flagged for a GitHub squash
 		for i := 0; i <= through; i++ {
 			layer := &s.Layers[i]
 			if merged[layer.Branch] {
@@ -317,8 +350,17 @@ default via git configuration: ` + "`git config set dotty.propose.browse true`" 
 				case added:
 					tui.Infof(ios, "Requested auto-merge on PR#%d via /auto-merge comment", n)
 				}
+			} else if autoMerge == autoMergeSquash && armed != "" {
+				// Diffs are cumulative, so an upper PR squashed first would
+				// fold every layer below it into one commit.
+				unarmed = append(unarmed, layer.Branch)
 			} else if method := autoMerge.mergeMethod(); method != "" {
-				already, err := git.EnableAutoMerge(ctx, r, baseRemote, n, method)
+				armed = layer.Branch
+				already, err := git.EnableAutoMerge(ctx, r, baseRemote, n, git.AutoMergeOptions{
+					Method:  method,
+					Subject: fmt.Sprintf("%s (#%d)", title, n),
+					Body:    chosen.Body,
+				})
 				switch {
 				case err != nil:
 					tui.Warnf(ios, "Could not set PR#%d to auto-merge: %v", n, err)
@@ -330,6 +372,11 @@ default via git configuration: ` + "`git config set dotty.propose.browse true`" 
 			if u := prURL(n); u != "" {
 				proposedURLs = append(proposedURLs, u)
 			}
+		}
+
+		if len(unarmed) > 0 {
+			tui.Infof(ios, "Not set to auto-merge: %s. A squash lands one layer at a time; "+
+				"propose again once %s has landed", strings.Join(unarmed, ", "), armed)
 		}
 
 		if err := git.SaveStack(ctx, r, s); err != nil {
@@ -359,6 +406,116 @@ default via git configuration: ` + "`git config set dotty.propose.browse true`" 
 		}
 		return nil
 	},
+}
+
+// squashLayers turns every multi-commit layer up to and including through into
+// one commit and force-pushes what that rewrote. ask chooses the commits whose
+// messages a layer keeps. Every question comes before the first change, so
+// backing out of any of them leaves the repository as it was.
+func squashLayers(ctx context.Context, ios cli.IOStreams, r *cli.ExecRunner,
+	s git.Stack, trunk git.Trunk, through int, merged map[string]bool,
+	ask func(branch string, commits []git.Commit) ([]git.Commit, error),
+) (git.Stack, error) {
+	multi := map[string][]git.Commit{}
+	for i, l := range s.Layers[:through+1] {
+		if merged[l.Branch] {
+			continue
+		}
+		commits, err := git.LayerCommits(ctx, r, git.ParentRevForLayer(s, i, trunk), l.Branch)
+		if err != nil {
+			return s, err
+		}
+		if len(commits) > 1 {
+			multi[l.Branch] = commits
+		}
+	}
+	if len(multi) == 0 {
+		return s, nil
+	}
+	clean, err := git.IsWorktreeClean(ctx, r)
+	if err != nil {
+		return s, err
+	}
+	if !clean {
+		return s, errors.New("squashing rewrites commits; commit or stash your changes first")
+	}
+
+	keep := map[string][]git.Commit{}
+	for _, l := range s.Layers[:through+1] {
+		commits, ok := multi[l.Branch]
+		if !ok {
+			continue
+		}
+		if keep[l.Branch], err = ask(l.Branch, commits); err != nil {
+			return s, err
+		}
+	}
+
+	s, rewritten, err := git.SquashLayers(ctx, r, s, trunk, keep)
+	if err != nil {
+		return s, err
+	}
+	// Saved before pushing: the nominated commits exist either way.
+	if err := git.SaveStack(ctx, r, s); err != nil {
+		return s, err
+	}
+	for _, l := range s.Layers[:through+1] {
+		if commits, ok := multi[l.Branch]; ok {
+			tui.Successf(ios, "Squashed %d commits on %s: %s", len(commits), l.Branch, l.TitleHint)
+		}
+	}
+	// start and append publish each branch, so origin holds the old commits
+	// and refuses a plain push.
+	for _, b := range rewritten {
+		tui.Infof(ios, "Pushing %s", b)
+		if err := git.ForcePushBranch(ctx, r, b); err != nil {
+			return s, fmt.Errorf("push squashed %s: %w (the squash is done locally; "+
+				"push it with `git push --force-with-lease origin %s`)", b, err, strings.Join(rewritten, " "))
+		}
+	}
+	return s, nil
+}
+
+// askMessagesToKeep asks which commit messages go into a layer's squash,
+// asking again when none are ticked.
+func askMessagesToKeep(ios cli.IOStreams, branch string, commits []git.Commit) ([]git.Commit, error) {
+	title := fmt.Sprintf("Squash %s: messages to keep (every change is kept)", branch)
+	for {
+		values, err := tui.MultiSelect(ios, title, squashOptions(commits))
+		if err != nil {
+			return nil, err
+		}
+		if len(values) > 0 {
+			return keptCommits(commits, values), nil
+		}
+		tui.Warnf(ios, "Keep at least one message")
+	}
+}
+
+// squashOptions lists a layer's commits, all ticked. A breaking change cannot
+// be unticked.
+func squashOptions(commits []git.Commit) []tui.Option {
+	opts := make([]tui.Option, len(commits))
+	for i, c := range commits {
+		opts[i] = tui.Option{
+			Label:    commitLabel(c),
+			Value:    c.SHA,
+			Selected: true,
+			Locked:   git.MustKeepMessage(c),
+		}
+	}
+	return opts
+}
+
+// keptCommits returns the commits whose SHAs are in values, in commit order.
+func keptCommits(commits []git.Commit, values []string) []git.Commit {
+	var kept []git.Commit
+	for _, c := range commits {
+		if slices.Contains(values, c.SHA) {
+			kept = append(kept, c)
+		}
+	}
+	return kept
 }
 
 // titleOptions lists what can supply a multi-commit layer's PR title and
@@ -429,6 +586,9 @@ func init() {
 		"copy the proposed pull request URL(s) to the clipboard")
 	gitProposeCmd.Flags().BoolVar(&gitProposeFlags.Draft, "draft", false,
 		"open each pull request as a draft; proposing again without it readies them")
+	gitProposeCmd.Flags().BoolVar(&gitProposeFlags.Squash, "squash", false,
+		"squash each proposed layer into one commit first, choosing which messages to keep; "+
+			"implied by --auto-merge=squash")
 	// A draft cannot merge. Configured defaults never mark a flag as changed,
 	// so this refuses the pair on the command line only — dotty.propose.draft
 	// alongside dotty.propose.auto-merge is resolved in favour of the draft.

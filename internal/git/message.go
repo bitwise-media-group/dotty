@@ -23,6 +23,7 @@ var (
 	// key with a space, which git itself does not accept.
 	trailer         = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*:\s+\S`)
 	breakingTrailer = regexp.MustCompile(`^BREAKING[ -]CHANGE:\s+\S`)
+	breakingFooter  = regexp.MustCompile(`(?m)^BREAKING[ -]CHANGE:\s`)
 	// issueTrailer is a reference GitHub acts on wherever it appears, such as
 	// "Closes #12" or "Fixes: owner/repo#12".
 	issueTrailer = regexp.MustCompile(`(?i)^(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?):?\s+\S*#\d+`)
@@ -31,6 +32,13 @@ var (
 // IsBreaking reports whether a Conventional Commit subject marks a breaking
 // change with "!": "feat!: …" or "feat(scope)!: …".
 func IsBreaking(subject string) bool { return breakingSubject.MatchString(subject) }
+
+// MustKeepMessage reports whether dropping c's message from a squash would
+// lose a breaking change, marked in the subject or by a footer: the release
+// would then get too low a version.
+func MustKeepMessage(c Commit) bool {
+	return IsBreaking(c.Subject) || breakingFooter.MatchString(c.Body)
+}
 
 // PrimaryCommit picks the commit that names a group, given oldest first: the
 // first breaking one, else the first feat, else the first fix, else the
@@ -97,6 +105,31 @@ func SummariseCommits(commits []Commit) Commit {
 		Subject: PrimaryCommit(commits).Subject,
 		Body:    joinParagraphs(bodies...),
 	}
+}
+
+// SquashMessage combines the messages of commits, given oldest first, into one
+// commit message: the primary commit's subject and body, then the subject and
+// body of each other commit, then every distinct trailer in a single block at
+// the end, which is where git and GitHub look for Co-authored-by.
+func SquashMessage(commits []Commit) string {
+	primary := PrimaryCommit(commits)
+	ordered := []Commit{primary}
+	for _, c := range commits {
+		if c.SHA != primary.SHA {
+			ordered = append(ordered, c)
+		}
+	}
+	var parts, trailers []string
+	for _, c := range ordered {
+		text, ts := SplitTrailers(c.Body)
+		parts = append(parts, c.Subject, text)
+		for _, t := range ts {
+			if !slices.Contains(trailers, t) {
+				trailers = append(trailers, t)
+			}
+		}
+	}
+	return joinParagraphs(append(parts, strings.Join(trailers, "\n"))...) + "\n"
 }
 
 // joinParagraphs joins the parts that have any text with blank lines.

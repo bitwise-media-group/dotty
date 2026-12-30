@@ -155,3 +155,71 @@ func TestSummariseCommits(t *testing.T) {
 		t.Errorf("SummariseCommits() = %+v, want %+v", got, want)
 	}
 }
+
+func TestMustKeepMessage(t *testing.T) {
+	cases := []struct {
+		name   string
+		commit Commit
+		want   bool
+	}{
+		{"marked in the subject", Commit{Subject: "feat!: drop v1"}, true},
+		{"a footer alone", Commit{Subject: "feat: v2", Body: "Why.\n\nBREAKING CHANGE: v1 is gone"}, true},
+		{"the hyphenated footer", Commit{Subject: "feat: v2", Body: "BREAKING-CHANGE: v1 is gone"}, true},
+		{"a mention in prose", Commit{Subject: "docs: explain", Body: "Describes BREAKING CHANGE: footers."}, false},
+		{"an ordinary commit", Commit{Subject: "feat: v2", Body: "Why."}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := MustKeepMessage(c.commit); got != c.want {
+				t.Errorf("MustKeepMessage(%+v) = %v, want %v", c.commit, got, c.want)
+			}
+		})
+	}
+}
+
+func TestSquashMessage(t *testing.T) {
+	cases := []struct {
+		name    string
+		commits []Commit
+		want    string
+	}{
+		{
+			name:    "a subject alone",
+			commits: []Commit{{SHA: "a", Subject: "feat: only"}},
+			want:    "feat: only\n",
+		},
+		{
+			name: "the primary leads and the rest keep their order",
+			commits: []Commit{
+				{SHA: "a", Subject: "chore: first", Body: "First body."},
+				{SHA: "b", Subject: "feat: main", Body: "Main body."},
+				{SHA: "c", Subject: "fix: last"},
+			},
+			want: "feat: main\n\nMain body.\n\nchore: first\n\nFirst body.\n\nfix: last\n",
+		},
+		{
+			name: "trailers merge into one block without repeats",
+			commits: []Commit{
+				{SHA: "a", Subject: "feat: a", Body: "Body a.\n\nCo-authored-by: B <b@x>\nSigned-off-by: A <a@x>"},
+				{SHA: "b", Subject: "fix: b", Body: "Signed-off-by: A <a@x>\nCo-authored-by: C <c@x>"},
+			},
+			want: "feat: a\n\nBody a.\n\nfix: b\n\n" +
+				"Co-authored-by: B <b@x>\nSigned-off-by: A <a@x>\nCo-authored-by: C <c@x>\n",
+		},
+		{
+			name: "breaking footers stay with their commit",
+			commits: []Commit{
+				{SHA: "a", Subject: "feat: a", Body: "BREAKING CHANGE: v1 is gone\nSigned-off-by: A <a@x>"},
+				{SHA: "b", Subject: "fix: b"},
+			},
+			want: "feat: a\n\nBREAKING CHANGE: v1 is gone\n\nfix: b\n\nSigned-off-by: A <a@x>\n",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := SquashMessage(c.commits); got != c.want {
+				t.Errorf("SquashMessage() = %q, want %q", got, c.want)
+			}
+		})
+	}
+}

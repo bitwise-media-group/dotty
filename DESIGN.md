@@ -902,6 +902,10 @@ repos that land with ff-merge:
   layer's own commits start (`dotty.branch.<b>.base`), so the rebase replays
   only those. `start` and `append` first clear any lineage a deleted branch of
   the same name left behind, so its PR number is not inherited.
+  `propose --squash` turns each multi-commit layer into one commit, asking which
+  messages to keep (breaking ones are locked), then moves the layers above and
+  force-pushes; any failure restores every branch. `--auto-merge=squash` implies
+  it and arms only the lowest open layer.
 - **status** — print the current stack versus trunk (not plain `git status`).
   When the branch has no config lineage but local tips form an obvious chain of
   at least three nodes (trunk + two feature branches), lineage is discovered and
@@ -920,7 +924,7 @@ repos that land with ff-merge:
 dotty git start <branch>
 dotty git append <branch>
 dotty git status
-dotty git propose [--all]
+dotty git propose [--all] [--squash] [--auto-merge=<mode>] [--draft]
 dotty git sync [--continue|--abort] [--yes]
 dotty git up [num]
 dotty git down [num]

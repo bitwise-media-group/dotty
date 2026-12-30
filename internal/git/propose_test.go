@@ -339,7 +339,8 @@ func TestEnableAutoMerge(t *testing.T) {
 			if c.mergeErr != nil {
 				fake.errs = map[string]error{mergeCmd: c.mergeErr}
 			}
-			already, err := EnableAutoMerge(context.Background(), fake, "upstream", 7, "rebase")
+			already, err := EnableAutoMerge(context.Background(), fake, "upstream", 7,
+				AutoMergeOptions{Method: "rebase"})
 			if (err != nil) != c.wantErr {
 				t.Fatalf("EnableAutoMerge() error = %v, wantErr %v", err, c.wantErr)
 			}
@@ -348,6 +349,64 @@ func TestEnableAutoMerge(t *testing.T) {
 			}
 			if merged := slices.Contains(fake.calls, mergeCmd); merged != c.wantMerged {
 				t.Errorf("gh pr merge invoked = %v, want %v", merged, c.wantMerged)
+			}
+		})
+	}
+}
+
+func TestEnableAutoMergeSquash(t *testing.T) {
+	const (
+		viewCmd    = "gh pr view 7 --repo acme/widgets --json autoMergeRequest --jq .autoMergeRequest"
+		disableCmd = "gh pr merge 7 --repo acme/widgets --disable-auto"
+		mergeCmd   = "gh pr merge 7 --repo acme/widgets --auto --squash --subject feat: a (#7) --body why"
+	)
+	cases := []struct {
+		name        string
+		pending     string
+		wantAlready bool
+		wantCalls   []string // the gh pr merge calls, in order
+	}{
+		{"sends the message", "null\n", false, []string{mergeCmd}},
+		{
+			name:        "the same message pending is left alone",
+			pending:     `{"mergeMethod":"SQUASH","commitHeadline":"feat: a (#7)","commitBody":"why\r\n"}`,
+			wantAlready: true,
+		},
+		{
+			name:      "another message pending is replaced",
+			pending:   `{"mergeMethod":"SQUASH","commitHeadline":"feat: old (#7)","commitBody":"why"}`,
+			wantCalls: []string{disableCmd, mergeCmd},
+		},
+		{
+			name:      "another method pending is replaced",
+			pending:   `{"mergeMethod":"REBASE","commitHeadline":null,"commitBody":null}`,
+			wantCalls: []string{disableCmd, mergeCmd},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fake := &ghFakeRunner{outputs: map[string]string{
+				fakeRemoteURLCmd: fakeRemoteURL,
+				viewCmd:          c.pending,
+				disableCmd:       "",
+				mergeCmd:         "",
+			}}
+			already, err := EnableAutoMerge(context.Background(), fake, "upstream", 7,
+				AutoMergeOptions{Method: "squash", Subject: "feat: a (#7)", Body: "why"})
+			if err != nil {
+				t.Fatalf("EnableAutoMerge() error: %v", err)
+			}
+			if already != c.wantAlready {
+				t.Errorf("EnableAutoMerge() already = %v, want %v", already, c.wantAlready)
+			}
+			var merges []string
+			for _, call := range fake.calls {
+				if strings.HasPrefix(call, "gh pr merge") {
+					merges = append(merges, call)
+				}
+			}
+			if !slices.Equal(merges, c.wantCalls) {
+				t.Errorf("merge calls = %q, want %q", merges, c.wantCalls)
 			}
 		})
 	}

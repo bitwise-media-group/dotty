@@ -6,12 +6,17 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/spf13/pflag"
 
+	"github.com/bitwise-media-group/dotty/internal/cli"
 	"github.com/bitwise-media-group/dotty/internal/git"
+	"github.com/bitwise-media-group/dotty/internal/tui"
 )
 
 // fakeLayerLog answers the one `git log` LayerCommits issues, joining commits
@@ -134,6 +139,216 @@ func TestTitleOptionsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSquashOptions(t *testing.T) {
+	commits := []git.Commit{
+		{SHA: "aaaaaaaaaaaa", Subject: "chore: first"},
+		{SHA: "bbbbbbbbbbbb", Subject: "feat!: second"},
+		{SHA: "cccccccccccc", Subject: "feat: third", Body: "BREAKING CHANGE: v1 is gone"},
+	}
+	wantLocked := []bool{false, true, true}
+	for i, o := range squashOptions(commits) {
+		if !o.Selected || o.Locked != wantLocked[i] || o.Value != commits[i].SHA {
+			t.Errorf("option %d = %+v, want it ticked with Locked = %v", i, o, wantLocked[i])
+		}
+	}
+
+	got := keptCommits(commits, []string{"cccccccccccc", "aaaaaaaaaaaa"})
+	if len(got) != 2 || got[0].SHA != commits[0].SHA || got[1].SHA != commits[2].SHA {
+		t.Errorf("keptCommits() = %+v, want the first and third in commit order", got)
+	}
+}
+
+// squashFixture builds a published stack feat-a ← feat-b ← feat-c of two
+// commits each and returns what squashLayers needs to work on it.
+func squashFixture(t *testing.T) (string, *cli.ExecRunner, git.Stack) {
+	t.Helper()
+	repo := doneRepo(t)
+	for i, b := range []string{"feat-a", "feat-b", "feat-c"} {
+		verb := "append"
+		if i == 0 {
+			verb = "start"
+		}
+		if err := execDotty(t, "git", verb, b); err != nil {
+			t.Fatalf("git %s %s: %v", verb, b, err)
+		}
+		commitFile(t, repo, b, "1\n", "chore: "+b+" 1")
+		commitFile(t, repo, b, "2\n", "feat: "+b+" 2")
+		gitT(t, repo, "push", "origin", b)
+	}
+	r := newRunner(cli.System())
+	s, err := git.LoadStackForHEAD(context.Background(), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return repo, r, s
+}
+
+func TestProposeSquashLayers(t *testing.T) {
+	repo, r, s := squashFixture(t)
+	trunk := git.Trunk{Remote: "origin", Branch: "main"}
+	var asked []string
+	keepAll := func(branch string, commits []git.Commit) ([]git.Commit, error) {
+		asked = append(asked, branch)
+		return commits, nil
+	}
+	// Proposing from feat-b: feat-c is out of scope, but has to follow.
+	if _, err := squashLayers(context.Background(), cli.System(), r, s, trunk, 1, nil, keepAll); err != nil {
+		t.Fatalf("squashLayers() error: %v", err)
+	}
+	if want := []string{"feat-a", "feat-b"}; !slices.Equal(asked, want) {
+		t.Errorf("asked about %q, want %q", asked, want)
+	}
+	cases := []struct{ parent, branch, want string }{
+		{"origin/main", "feat-a", "feat: feat-a 2"},
+		{"feat-a", "feat-b", "feat: feat-b 2"},
+		{"feat-b", "feat-c", "feat: feat-c 2\nchore: feat-c 1"},
+	}
+	for _, c := range cases {
+		if got := gitT(t, repo, "log", "--format=%s", c.parent+".."+c.branch); got != c.want {
+			t.Errorf("%s..%s = %q, want %q", c.parent, c.branch, got, c.want)
+		}
+		local := gitT(t, repo, "rev-parse", c.branch)
+		if remote := gitT(t, repo, "ls-remote", "origin", "refs/heads/"+c.branch); !strings.HasPrefix(remote, local) {
+			t.Errorf("origin has %s = %q, want %s", c.branch, remote, local)
+		}
+	}
+	want := gitT(t, repo, "rev-parse", "feat-b")
+	if got := configValue(t, repo, "dotty.branch.feat-b.titlesha"); got != want {
+		t.Errorf("feat-b nominates %q, want its squash %q", got, want)
+	}
+}
+
+func TestProposeSquashChangesNothingWhenRefused(t *testing.T) {
+	keepAll := func(_ string, commits []git.Commit) ([]git.Commit, error) { return commits, nil }
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, repo string)
+		ask   func(string, []git.Commit) ([]git.Commit, error)
+	}{
+		{
+			name: "backing out of the second question",
+			ask: func(branch string, commits []git.Commit) ([]git.Commit, error) {
+				if branch == "feat-b" {
+					return nil, tui.ErrAborted
+				}
+				return commits, nil
+			},
+		},
+		{
+			name: "uncommitted changes",
+			setup: func(t *testing.T, repo string) {
+				if err := os.WriteFile(filepath.Join(repo, "wip"), []byte("x"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			},
+			ask: keepAll,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			repo, r, s := squashFixture(t)
+			if c.setup != nil {
+				c.setup(t, repo)
+			}
+			before := gitT(t, repo, "for-each-ref")
+			if _, err := squashLayers(context.Background(), cli.System(), r, s,
+				git.Trunk{Remote: "origin", Branch: "main"}, 2, nil, c.ask); err == nil {
+				t.Fatal("squashLayers() succeeded, want an error")
+			}
+			if after := gitT(t, repo, "for-each-ref"); after != before {
+				t.Errorf("refs changed:\n%s\nwant:\n%s", after, before)
+			}
+		})
+	}
+}
+
+// githubRepo is doneRepo with origin at a GitHub address: ssh reaches the
+// local bare repository instead, and gh is a script that logs each call as one
+// line, with newlines in arguments shown as "|". PR numbers count up from 1.
+func githubRepo(t *testing.T) (repo string, ghCalls func() []string) {
+	t.Helper()
+	repo = doneRepo(t)
+	origin := gitT(t, repo, "remote", "get-url", "origin")
+	bin := t.TempDir()
+	log := filepath.Join(bin, "calls")
+	scripts := map[string]string{
+		"ssh": "#!/bin/sh\nfor last; do :; done\nexec ${last%% *} '" + origin + "'\n",
+		"gh": "#!/bin/sh\nd='" + bin + "'\n" + `
+for a; do printf '%s ' "$a" | tr '\n' '|'; done >>"$d/calls"; echo >>"$d/calls"
+case "$1 $2" in
+"repo view")
+  echo '{"autoMergeAllowed":true,"rebaseMergeAllowed":true,'
+  echo '"squashMergeAllowed":true,"mergeCommitAllowed":true}' ;;
+"pr list") echo '[]' ;;
+"pr create") echo >>"$d/prs"; echo "https://github.com/acme/widgets/pull/$(grep -c '' "$d/prs")" ;;
+"pr view") echo null ;;
+esac
+`,
+	}
+	for name, body := range scripts {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GIT_SSH_COMMAND", filepath.Join(bin, "ssh"))
+	gitT(t, repo, "remote", "set-url", "origin", "git@github.com:acme/widgets.git")
+	return repo, func() []string {
+		b, err := os.ReadFile(log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Split(strings.TrimSpace(string(b)), "\n")
+	}
+}
+
+// Which layers get armed depends on how the PRs land: a squash takes one layer
+// at a time, everything else covers the whole stack.
+func TestProposeArmsLayers(t *testing.T) {
+	cases := []struct {
+		mode string
+		verb string // the gh call that arms a PR
+		want []string
+	}{
+		{"squash", "pr merge", []string{
+			"pr merge 1 --repo acme/widgets --auto --squash --subject feat: feat-a (#1) --body Why feat-a.",
+		}},
+		{"rebase", "pr merge", []string{
+			"pr merge 1 --repo acme/widgets --auto --rebase",
+			"pr merge 2 --repo acme/widgets --auto --rebase",
+		}},
+		{"comment", "pr comment", []string{
+			"pr comment 1 --repo acme/widgets --body /auto-merge",
+			"pr comment 2 --repo acme/widgets --body /auto-merge",
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.mode, func(t *testing.T) {
+			resetProposeFlags(t)
+			t.Cleanup(func() { resetProposeFlags(t) })
+			repo, ghCalls := githubRepo(t)
+			for i, b := range []string{"feat-a", "feat-b"} {
+				if err := execDotty(t, "git", []string{"start", "append"}[i], b); err != nil {
+					t.Fatalf("create %s: %v", b, err)
+				}
+				commitFile(t, repo, b, "x\n", "feat: "+b+"\n\nWhy "+b+".")
+			}
+			if err := execDotty(t, "git", "propose", "--auto-merge="+c.mode); err != nil {
+				t.Fatalf("git propose: %v", err)
+			}
+			var got []string
+			for _, call := range ghCalls() {
+				if strings.HasPrefix(call, c.verb) {
+					got = append(got, strings.TrimSpace(call))
+				}
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("arming calls = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // resetProposeFlags returns the propose command to its pre-parse state: the
 // flag values and cobra's "changed" bookkeeping alike, since the command is a
 // package-level singleton shared by every case.
@@ -144,6 +359,7 @@ func resetProposeFlags(t *testing.T) {
 	gitProposeFlags.Browse = false
 	gitProposeFlags.Copy = false
 	gitProposeFlags.Draft = false
+	gitProposeFlags.Squash = false
 	gitProposeCmd.Flags().VisitAll(func(f *pflag.Flag) { f.Changed = false })
 }
 

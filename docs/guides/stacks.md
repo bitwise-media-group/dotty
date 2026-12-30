@@ -38,6 +38,7 @@ dotty git append feat-ui            # child of tip
 dotty git status                    # status of the stack vs trunk
 dotty git propose                   # PRs for trunk..current
 dotty git propose --all             # every layer
+dotty git propose --squash          # one commit per layer first
 dotty git sync                      # cleanup merged; refresh maps; rebase+resign if diverged
 
 # If you never ran start/append but already have a local chain
@@ -65,6 +66,19 @@ record, including its pull request number, is cleared first.
   `feat`, else first `fix`, else the oldest) over every commit body, without
   trailers.
 - Body layout: stack map (dotty-owned markers) then `---` then commit body.
+
+With `--squash`, each layer in scope that has several commits becomes one commit
+before it is pushed. A checklist asks which commit messages to keep:
+
+- Unticking a message drops only the message; its changes stay.
+- Breaking changes cannot be unticked, so the major version bump is not lost.
+- The most significant commit kept supplies the title and author. The others
+  follow in the body, and trailers such as `Co-authored-by` are merged into one
+  block.
+
+Commits are signed as your git configuration says. Layers above are moved onto
+the result, and every rewritten branch is pushed with `--force-with-lease`.
+Backing out of the checklist, or a failed signature, leaves the stack as it was.
 
 Default scope is **current layer down to trunk**. Mid-stack `propose` does not
 open unfinished upper layers unless `--all`.
@@ -111,6 +125,17 @@ One implementation is the
 you comment `/merge` on a ready PR or arm `/auto-merge` to land it when checks
 pass.
 
+A repository that lands by **squash merge** works too: `sync` and `done`
+recognise a squash-merged layer and rebase only what is above it. GitHub signs
+the squash commit, not you. To keep control of its message, use
+`dotty git propose --auto-merge=squash`, which:
+
+- squashes each layer locally first, as `--squash` does (`--squash=false` leaves
+  the commits alone);
+- arms only the lowest open layer, since squashing a higher one would fold the
+  layers below into it — propose again after each layer lands;
+- gives GitHub the layer's own message, whatever the repository's default is.
+
 Whatever the mechanism, prefer the lowest ready layer for an incremental land,
 or a higher layer to land the whole chain at once.
 
@@ -124,6 +149,8 @@ or a higher layer to land the whole chain at once.
 
 ## Config
 
-| Key                   | Default | Meaning                                      |
-| --------------------- | ------- | -------------------------------------------- |
-| `dotty.stack.cleanup` | true    | Delete local+origin when a layer is on trunk |
+| Key                        | Default | Meaning                                            |
+| -------------------------- | ------- | -------------------------------------------------- |
+| `dotty.stack.cleanup`      | true    | Delete local+origin when a layer is on trunk       |
+| `dotty.propose.squash`     | false   | Squash each layer into one commit before proposing |
+| `dotty.propose.auto-merge` | unset   | `merge`, `rebase`, `squash`, or `comment`          |

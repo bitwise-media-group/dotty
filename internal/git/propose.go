@@ -256,12 +256,31 @@ func CheckAutoMerge(ctx context.Context, r Runner, baseRemote, method string) er
 	return nil
 }
 
-// EnableAutoMerge flags PR pr to merge automatically with the given method
-// (validated by CheckAutoMerge) once its requirements pass. Proposing is
-// re-runnable, so enabling is idempotent: a PR whose auto-merge request is
-// already pending reports already = true and is left untouched.
+// AutoMergeOptions is how EnableAutoMerge should have GitHub merge a PR.
+type AutoMergeOptions struct {
+	Method string // "merge", "rebase", or "squash"; see CheckAutoMerge
+	// Subject and Body are the squash commit's message. They are always sent
+	// for a squash, because what GitHub composes by itself depends on
+	// repository settings and may quote the PR body, stack map included. The
+	// other methods ignore them.
+	Subject string
+	Body    string
+}
+
+// autoMergeRequest is GitHub's record of a pending auto-merge.
+type autoMergeRequest struct {
+	Method  string `json:"mergeMethod"`
+	Subject string `json:"commitHeadline"`
+	Body    string `json:"commitBody"`
+}
+
+// EnableAutoMerge flags PR pr to merge automatically once its requirements
+// pass. Proposing is re-runnable, so enabling is idempotent: a PR whose
+// auto-merge request is already pending reports already = true and is left
+// untouched. The exception is a squash pending with another message, which
+// GitHub cannot edit in place: it is disabled and enabled again.
 func EnableAutoMerge(ctx context.Context, r Runner, baseRemote string, pr int,
-	method string) (already bool, err error) {
+	opts AutoMergeOptions) (already bool, err error) {
 	repo, err := ghRepoFromRemote(ctx, r, baseRemote)
 	if err != nil {
 		return false, err
@@ -270,13 +289,33 @@ func EnableAutoMerge(ctx context.Context, r Runner, baseRemote string, pr int,
 	out, err := r.Output(ctx, "gh", "pr", "view", strconv.Itoa(pr),
 		"--repo", repo, "--json", "autoMergeRequest", "--jq", ".autoMergeRequest")
 	if pending := strings.TrimSpace(string(out)); err == nil && pending != "" && pending != "null" {
-		return true, nil
+		if opts.Method != "squash" || opts.matches(pending) {
+			return true, nil
+		}
+		if _, err := r.Output(ctx, "gh", "pr", "merge", strconv.Itoa(pr),
+			"--repo", repo, "--disable-auto"); err != nil {
+			return false, fmt.Errorf("gh pr merge --disable-auto #%d: %w", pr, err)
+		}
 	}
-	if _, err := r.Output(ctx, "gh", "pr", "merge", strconv.Itoa(pr),
-		"--repo", repo, "--auto", "--"+method); err != nil {
+	args := []string{"pr", "merge", strconv.Itoa(pr), "--repo", repo, "--auto", "--" + opts.Method}
+	if opts.Method == "squash" {
+		args = append(args, "--subject", opts.Subject, "--body", opts.Body)
+	}
+	if _, err := r.Output(ctx, "gh", args...); err != nil {
 		return false, fmt.Errorf("gh pr merge --auto #%d: %w", pr, err)
 	}
 	return false, nil
+}
+
+// matches reports whether pending, an autoMergeRequest as JSON, already squashes
+// with the message o asks for.
+func (o AutoMergeOptions) matches(pending string) bool {
+	var req autoMergeRequest
+	if err := json.Unmarshal([]byte(pending), &req); err != nil {
+		return false
+	}
+	return strings.EqualFold(req.Method, o.Method) && req.Subject == o.Subject &&
+		EqualPRBodies(req.Body, o.Body)
 }
 
 // autoMergeCommentBody is the comment convention merge bots watch for in
