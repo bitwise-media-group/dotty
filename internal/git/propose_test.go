@@ -49,8 +49,8 @@ func cmdKey(name string, args []string) string {
 const (
 	fakeRemoteURLCmd       = "git remote get-url upstream"
 	fakeOriginRemoteURLCmd = "git remote get-url origin"
-	fakeRepoViewCmd        = "gh repo view acme/widgets --json " +
-		"autoMergeAllowed,rebaseMergeAllowed,squashMergeAllowed,mergeCommitAllowed"
+	fakeMergeSettingsCmd   = "gh api graphql -f owner=acme -f name=widgets -f query=" +
+		mergeSettingsQuery + " --jq .data.repository"
 	fakeRemoteURL = "https://github.com/acme/widgets.git\n"
 )
 
@@ -290,8 +290,8 @@ func TestCheckAutoMerge(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			fake := &ghFakeRunner{outputs: map[string]string{
-				fakeRemoteURLCmd: fakeRemoteURL,
-				fakeRepoViewCmd:  c.repoJSON,
+				fakeRemoteURLCmd:     fakeRemoteURL,
+				fakeMergeSettingsCmd: c.repoJSON,
 			}}
 			err := CheckAutoMerge(context.Background(), fake, "upstream", c.method)
 			switch {

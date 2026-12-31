@@ -219,6 +219,12 @@ func PRMerged(ctx context.Context, r Runner, baseRemote string, pr int) (bool, e
 	return strings.EqualFold(strings.TrimSpace(string(out)), "merged"), nil
 }
 
+// mergeSettingsQuery reads a repository's merge settings. It goes through the
+// GraphQL API because gh repo view does not expose autoMergeAllowed, and the
+// REST API omits all four settings for viewers who cannot push.
+const mergeSettingsQuery = "query($owner:String!,$name:String!){repository(owner:$owner,name:$name)" +
+	"{autoMergeAllowed rebaseMergeAllowed squashMergeAllowed mergeCommitAllowed}}"
+
 // CheckAutoMerge verifies the base repository can honor an auto-merge with
 // the given method ("merge", "rebase", or "squash"): ErrAutoMergeUnavailable
 // when the repository has auto-merge switched off, and a descriptive error
@@ -228,10 +234,11 @@ func CheckAutoMerge(ctx context.Context, r Runner, baseRemote, method string) er
 	if err != nil {
 		return err
 	}
-	out, err := r.Output(ctx, "gh", "repo", "view", repo, "--json",
-		"autoMergeAllowed,rebaseMergeAllowed,squashMergeAllowed,mergeCommitAllowed")
+	owner, name, _ := strings.Cut(repo, "/")
+	out, err := r.Output(ctx, "gh", "api", "graphql", "-f", "owner="+owner, "-f", "name="+name,
+		"-f", "query="+mergeSettingsQuery, "--jq", ".data.repository")
 	if err != nil {
-		return fmt.Errorf("gh repo view %s: %w", repo, err)
+		return fmt.Errorf("read merge settings of %s: %w", repo, err)
 	}
 	var allowed struct {
 		AutoMerge   bool `json:"autoMergeAllowed"`
@@ -240,7 +247,7 @@ func CheckAutoMerge(ctx context.Context, r Runner, baseRemote, method string) er
 		MergeCommit bool `json:"mergeCommitAllowed"`
 	}
 	if err := json.Unmarshal(out, &allowed); err != nil {
-		return fmt.Errorf("parse gh repo view %s: %w", repo, err)
+		return fmt.Errorf("parse merge settings of %s: %w", repo, err)
 	}
 	if !allowed.AutoMerge {
 		return ErrAutoMergeUnavailable

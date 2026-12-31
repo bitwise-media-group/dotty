@@ -276,7 +276,7 @@ func githubRepo(t *testing.T) (repo string, ghCalls func() []string) {
 		"gh": "#!/bin/sh\nd='" + bin + "'\n" + `
 for a; do printf '%s ' "$a" | tr '\n' '|'; done >>"$d/calls"; echo >>"$d/calls"
 case "$1 $2" in
-"repo view")
+"api graphql")
   echo '{"autoMergeAllowed":true,"rebaseMergeAllowed":true,'
   echo '"squashMergeAllowed":true,"mergeCommitAllowed":true}' ;;
 "pr list") echo '[]' ;;
