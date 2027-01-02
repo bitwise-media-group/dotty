@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.2](https://github.com/bitwise-media-group/dotty/compare/v0.6.1...v0.6.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** update module charm.land/bubbletea/v2 to v2.4.2 ([#305](https://github.com/bitwise-media-group/dotty/issues/305)) ([0a48f50](https://github.com/bitwise-media-group/dotty/commit/0a48f50d22fcf720d4481bb32aa30be635c3ee4d))
+* **deps:** update module charm.land/lipgloss/v2 to v2.1.2 ([#306](https://github.com/bitwise-media-group/dotty/issues/306)) ([fa75374](https://github.com/bitwise-media-group/dotty/commit/fa75374faf6d5062492ebbd682483cd212d6fd51))
+* **deps:** update module github.com/charmbracelet/x/ansi to v0.12.3 ([#304](https://github.com/bitwise-media-group/dotty/issues/304)) ([2afc4c9](https://github.com/bitwise-media-group/dotty/commit/2afc4c9596ceb4731eaf5a20a60b9cfe31650a6f))
+* **git:** read auto-merge settings through the GraphQL API ([db305c5](https://github.com/bitwise-media-group/dotty/commit/db305c574cc5f8645f2ee4ecb84ab1f86170a0c5))
+
 ## [0.6.1](https://github.com/bitwise-media-group/dotty/compare/v0.6.0...v0.6.1) (2026-12-30)
 
 
